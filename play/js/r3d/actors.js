@@ -585,7 +585,7 @@
       resetPose(pose);
       if (pr.kind === 'tree') {
         const k = treeKind(pr.x, pr.y);
-        const proto = R.protos.get(k, { outline: OUT_PROP, cap: 8, sway: true });
+        const proto = R.protos.get(k, { outline: OUT_PROP, cap: 8, sway: true, cutout: true });
         const s = pr.r * 1.25;
         proto.push(rootMatrix(pr.x, 0, pr.y, (pr.x * 0.37) % TAU, s, s * 1.15, s), pose, null, 0);
       } else if (pr.kind === 'block') {
@@ -595,7 +595,7 @@
         const sq = 1 + Math.sin(Math.min(1, pr.bounce || 0) * Math.PI) * 0.1;
         proto.push(rootMatrix(pr.x, hop, pr.y, 0, pr.hw / sq, pr.hw * sq * 0.9, pr.hh / sq), pose, _c, pr.bounce > 0.7 ? 0.4 : 0);
       } else if (pr.kind === 'house') {
-        const proto = R.protos.get('house', { outline: OUT_PROP * 0.5, cap: 4 });
+        const proto = R.protos.get('house', { outline: OUT_PROP * 0.5, cap: 4, cutout: true });
         _c.setRGB(1, 1, 1);
         proto.push(rootMatrix(pr.x, 0, pr.y, Math.PI / 2, pr.hh * 1.05, (pr.hw + pr.hh) * 0.62, pr.hw * 1.05), pose, _c, 0);
         if (n > 0.15) R.emit(pr.x, 50, pr.y + pr.hh + 20, 0xffc070, 1.6 * n, 260);
@@ -613,7 +613,7 @@
         const proto = R.protos.get('pipe', { outline: OUT_PROP, cap: 4 });
         proto.push(rootMatrix(pr.x, 0, pr.y, 0, 26, 26, 26), pose, null, 0);
       } else if (pr.kind === 'sign') {
-        const proto = R.protos.get('sign', { outline: OUT_PROP, cap: 2 });
+        const proto = R.protos.get('sign', { outline: OUT_PROP, cap: 2, cutout: true });
         proto.push(rootMatrix(pr.x, 0, pr.y, Math.PI / 2, 22, 22, 22), pose, null, 0);
       } else if (pr.kind === 'merchant') {
         const proto = R.protos.get('merchant', { outline: OUT_CHAR, cap: 2 });
@@ -688,7 +688,7 @@
     if (run.mode === 'title' || run.mode === 'drop') {
       const y = run.mode === 'title' ? 760 : run.player.y - 280;
       const x = run.mode === 'title' ? run.busX + 75 : run.player.x + 255 - (1.65 - run.dropT) * 220;
-      const proto = R.protos.get('bus', { outline: OUT_PROP, cap: 2 });
+      const proto = R.protos.get('bus', { outline: OUT_PROP, cap: 2, cutout: true });
       resetPose(pose);
       pose.body.on = true;
       pose.body.rx = Math.sin(t * 1.3) * 0.05;

@@ -18,6 +18,10 @@
   if (!U.uSunDirView) U.uSunDirView = { value: new T.Vector3(0.4, 0.7, 0.5) };
   if (!U.uWarm) U.uWarm = { value: new T.Color(0xff9248) };
   if (!U.uHero) U.uHero = { value: new T.Vector3(1200, 0, 1200) };
+  // See-through cut around the hero: xy = hero in NDC, z = hero view depth,
+  // w = radius in NDC height (0 = off). uCutK.x is the aspect ratio.
+  if (!U.uCut) U.uCut = { value: new T.Vector4(0, 0, 0, 0) };
+  if (!U.uCutK) U.uCutK = { value: new T.Vector2(1, 0) };
 
   // A shader replace that says so when three.js moved the text it hooks.
   function rep(src, needle, text, tag) {
@@ -25,6 +29,29 @@
     return src.replace(needle, text);
   }
   R.shaderReplace = rep;
+
+  // Big props (houses, trees, signs) dither away where they stand between the
+  // camera and the hero, so the hero is never lost behind a roof.
+  const CUT_V_DECL = 'varying vec4 vCutClip;\nvarying float vCutZ;';
+  const CUT_V = '  vCutClip = gl_Position;\n  vCutZ = -mvPosition.z;';
+  const CUT_F_DECL = 'varying vec4 vCutClip;\nvarying float vCutZ;\nuniform vec4 uCut;\nuniform vec2 uCutK;';
+  const CUT_F = [
+    '  if ( uCut.w > 0.0 && vCutZ < uCut.z - 24.0 ) {',
+    '    vec2 cutD = vCutClip.xy / vCutClip.w - uCut.xy;',
+    '    cutD.x *= uCutK.x;',
+    '    float cutK = ( 1.0 - smoothstep( 0.55, 1.0, length( cutD ) / uCut.w ) ) * uCutK.y;',
+    '    float cutN = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );',
+    '    if ( cutN < cutK * 0.82 ) discard;',
+    '  }',
+  ].join('\n');
+  function addCutout(shader) {
+    shader.uniforms.uCut = U.uCut;
+    shader.uniforms.uCutK = U.uCutK;
+    shader.vertexShader = rep(shader.vertexShader, '#include <common>', '#include <common>\n' + CUT_V_DECL, 'cut-v');
+    shader.vertexShader = rep(shader.vertexShader, '#include <project_vertex>', '#include <project_vertex>\n' + CUT_V, 'cut-proj');
+    shader.fragmentShader = rep(shader.fragmentShader, '#include <common>', '#include <common>\n' + CUT_F_DECL, 'cut-f');
+    shader.fragmentShader = rep(shader.fragmentShader, '#include <clipping_planes_fragment>', CUT_F + '\n#include <clipping_planes_fragment>', 'cut-clip');
+  }
 
   // ---------- stylized light ramp ----------
   // Swaps the smooth Lambert falloff for a crisp diorama ramp: a lit side, a
@@ -80,6 +107,7 @@
     opts = opts || {};
     const sway = !!opts.sway;
     const glow = opts.glow || 0;
+    const cut = !!opts.cutout;
     mat.onBeforeCompile = function (shader) {
       shader.uniforms.uTime = U.uTime;
       shader.uniforms.uRim = U.uRim;
@@ -110,8 +138,9 @@
         '  outgoingLight = mix( outgoingLight, vec3( 1.7, 1.65, 1.6 ), vFlash );',
         '#include <opaque_fragment>',
       ].join('\n'), 'sty-rim');
+      if (cut) addCutout(shader);
     };
-    mat.customProgramCacheKey = function () { return 'rr-std2-' + (sway ? 's' : 'n') + glow; };
+    mat.customProgramCacheKey = function () { return 'rr-std2-' + (sway ? 's' : 'n') + glow + (cut ? 'c' : ''); };
     return mat;
   }
   R.stylize = stylize;
@@ -140,7 +169,7 @@
   // capped at 1.25x the old per-model push so small things never go heavy.
   const OUTLINE_WORLD = 20;
   const OUTLINE_FLOOR = 0.5;   // big props with tiny widths still get visible ink
-  function outlineMaterial(width, sway) {
+  function outlineMaterial(width, sway, cut) {
     const m = new T.MeshBasicMaterial({ color: INK, side: T.BackSide });
     m.onBeforeCompile = function (shader) {
       shader.uniforms.uOutline = { value: Math.max(OUTLINE_FLOOR, width * OUTLINE_WORLD) };
@@ -158,8 +187,9 @@
         '  vec3 transformed = vec3( position ) + aOutN * min( uOutline / olS, uOutlineRel );',
         sway ? SWAY : '',
       ].join('\n'), 'ol-begin');
+      if (cut) addCutout(shader);
     };
-    m.customProgramCacheKey = function () { return 'rr-ol2-' + (sway ? 's' : 'n'); };
+    m.customProgramCacheKey = function () { return 'rr-ol2-' + (sway ? 's' : 'n') + (cut ? 'c' : ''); };
     return m;
   }
 
@@ -989,7 +1019,7 @@
     m.side = T.FrontSide;
     if (opts.emissiveBoost && m.emissive) m.emissiveIntensity *= opts.emissiveBoost;
     const glow = src && src.name ? (GLOW_MODE[src.name] || 0) : 0;
-    return stylize(m, { sway: !!opts.sway, glow: glow });
+    return stylize(m, { sway: !!opts.sway, glow: glow, cutout: !!opts.cutout });
   }
 
   Proto.prototype.grow = function (cap) {
@@ -1029,7 +1059,7 @@
       en.flash = flash;
       if (ow) {
         if (!en.geo.attributes.aOutN) weldOutlineNormals(en.geo);
-        const om = new T.InstancedMesh(en.geo, outlineMaterial(ow, !!this.opts.sway), cap);
+        const om = new T.InstancedMesh(en.geo, outlineMaterial(ow, !!this.opts.sway, !!this.opts.cutout), cap);
         om.instanceMatrix = mesh.instanceMatrix;
         om.frustumCulled = false;
         om.count = 0;
@@ -1133,7 +1163,7 @@
   const OPTS = {};
   R.protos = {
     setScene: function (s) { regScene = s; },
-    // Options per key: { outline, sway, shadow, static, cap, ghost }
+    // Options per key: { outline, sway, shadow, static, cap, ghost, cutout }
     get: function (key, opts) {
       let p = registry.get(key);
       if (p) return p;

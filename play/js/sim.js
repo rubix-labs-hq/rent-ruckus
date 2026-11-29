@@ -87,6 +87,43 @@
     { id: 'final', name: 'Final demand', blurb: 'Everything is overdue. Double receipts and change.', hp: 1.9, dmg: 1.6, pace: 1.14, pay: 2.25, unlock: 'hike' },
   ];
 
+  // The daily lease: one island seed and one clause per calendar day. A clause
+  // bends a few numbers; every field defaults to 1 (or the normal timing).
+  const CLAUSES = [
+    { id: 'boom', name: 'Boom market', blurb: 'Bells pay double. Toys hit a quarter harder.', bells: 2, dmg: 1.25 },
+    { id: 'glass', name: 'Glass tenancy', blurb: 'You hit half again as hard. So does everything else.', out: 1.5, dmg: 1.5 },
+    { id: 'premium', name: 'Premium tenants', blurb: 'Elites move in after one minute, twice as often. Receipts pay half again.', eliteAt: 60, eliteX: 2, pay: 1.5 },
+    { id: 'rush', name: 'Rush hour', blurb: 'Everything moves a tenth faster. Experience pays half again.', pace: 1.1, xp: 1.5 },
+    { id: 'flimsy', name: 'Flimsy fixtures', blurb: 'Toys have a third less health, and a third more of them arrive.', hp: 0.67, spawn: 1.33 },
+    { id: 'audit', name: 'Surprise audit', blurb: 'Bosses come twice as fast. Receipts pay half again.', boss: 0.5, pay: 1.5 },
+  ];
+  const NO_CLAUSE = { id: '', name: '', blurb: '' };
+
+  function clauseOf(run) {
+    return run.clause || NO_CLAUSE;
+  }
+  function cl(run, key) {
+    const v = clauseOf(run)[key];
+    return typeof v === 'number' ? v : 1;
+  }
+
+  // Local calendar day -> the same lease for everyone on that day.
+  function dailyFor(date) {
+    const d = date || new Date();
+    const y = d.getFullYear(); const m = d.getMonth(); const day = d.getDate();
+    const n = Math.floor(Date.UTC(y, m, day) / 86400000);
+    let h = (n * 2654435761) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0;
+    h = (h ^ (h >>> 16)) >>> 0;
+    const pad = function (v) { return (v < 10 ? '0' : '') + v; };
+    return {
+      key: y + '-' + pad(m + 1) + '-' + pad(day),
+      day: n,
+      seed: h || 1,
+      clause: CLAUSES[((n % CLAUSES.length) + CLAUSES.length) % CLAUSES.length],
+    };
+  }
+
   const HEROES = [
     { id: 'plumber', name: 'Pipehand', hp: 100, speed: 1, start: {}, blurb: 'Hard hat, crowbar, no plan.', perk: 'Carries a spare life. The first death is only a rumor.', unlock: null },
     { id: 'blur', name: 'Scrap Runner', hp: 80, speed: 1.16, start: { boots: 1 }, blurb: 'Too fast to pay rent.', perk: 'Loose change: holding 10 or more bells, a hit scatters bells instead of blood.', unlock: 'boss1' },
@@ -331,7 +368,7 @@
   function receiptsFor(run) {
     const s = run.stats;
     const base = Math.floor(run.time / 45) + s.bosses * 3 + s.dinners * 8 + Math.floor(s.kills / 50);
-    return Math.max(0, Math.round(base * tierOf(run).pay));
+    return Math.max(0, Math.round(base * tierOf(run).pay * cl(run, 'pay')));
   }
 
   function heroOf(id) {
@@ -341,6 +378,12 @@
 
   function freshClocks() {
     return { spawn: 0.45, boss: 70, train: 36, supply: 16, meeting: 48 };
+  }
+
+  function clauseClocks(run) {
+    const c = freshClocks();
+    c.boss *= cl(run, 'boss');
+    return c;
   }
 
   function makePlayer(heroId) {
@@ -424,7 +467,9 @@
       hero: hero,
       known: Object.assign({}, opts.known || {}),
       perks: Object.assign({}, opts.perks || {}),
-      tier: clamp(opts.tier | 0, 0, TIERS.length - 1),
+      tier: opts.clause ? 0 : clamp(opts.tier | 0, 0, TIERS.length - 1),
+      clause: opts.clause ? (CLAUSES.find(function (c) { return c.id === opts.clause; }) || null) : null,
+      daily: opts.clause ? String(opts.daily || '') : '',
       unlocked: [],
       time: 0,
       hitstop: 0, timeScale: 1, slowT: 0,
@@ -586,7 +631,7 @@
     run.cine = null;
     run.fx.length = 0;
     run.stats = freshStats();
-    run.clocks = freshClocks();
+    run.clocks = clauseClocks(run);
     run.bossRoster = 0;
     run.sumpAwake = run.sumpBeaten = run.sumpReward = run.wasInMarsh = false;
     run.timeScale = 1;
@@ -884,14 +929,14 @@
   }
 
   function dmgOf(run, base) {
-    return base * (1 + (run.player.dmgBonus || 0));
+    return base * (1 + (run.player.dmgBonus || 0)) * cl(run, 'out');
   }
 
   function pace(run) {
     let n = Math.min(1.32, 0.8 + run.time / 280);
     if (run.time < 12) n *= 0.82;
     n *= 1 + run.stats.dinners * 0.05;
-    return n * tierOf(run).pace;
+    return n * tierOf(run).pace * cl(run, 'pace');
   }
 
   function dashCdMax(run) {
@@ -916,7 +961,7 @@
 
   function makeEnemy(run, kind, x, y, rng = run.rng) {
     const k = KINDS[kind];
-    const scale = (1 + run.time / 240) * (1 + run.stats.dinners * 0.42) * tierOf(run).hp;
+    const scale = (1 + run.time / 240) * (1 + run.stats.dinners * 0.42) * tierOf(run).hp * cl(run, 'hp');
     const hp = Math.round(k.hp * scale);
     return {
       id: run.nextId++,
@@ -951,8 +996,13 @@
     };
   }
 
+  function eliteAt(run) {
+    const v = clauseOf(run).eliteAt;
+    return typeof v === 'number' ? v : 180;
+  }
+
   function shine(run, e) {
-    if (run.time < 180 || e.elite) return;
+    if (run.time < eliteAt(run) || e.elite) return;
     e.elite = true;
     e.affix = AFFIXES[Math.floor(run.rng() * AFFIXES.length)];
     if (e.affix === 'vampiric') e.healT = 2.5;
@@ -2586,7 +2636,7 @@
     item.alive = false;
     fx(run, 'pick', item.x, item.y, 0, item.kind);
     if (item.kind === 'xp') {
-      p.xp += item.value * (1 + (p.xpBonus || 0));
+      p.xp += item.value * (1 + (p.xpBonus || 0)) * cl(run, 'xp');
       sfx(run, 'xp');
     } else if (item.kind === 'bell' || item.kind === 'stain') {
       p.bells += item.value;
@@ -3006,9 +3056,9 @@
     const slots = cap - countFodder(run);
     if (clocks.spawn <= 0 && slots > 0) {
       const kind = rollKind(run, slots);
-      const elite = run.time >= 180 && run.rng() < 0.08 + run.stats.dinners * 0.05;
+      const elite = run.time >= eliteAt(run) && run.rng() < (0.08 + run.stats.dinners * 0.05) * cl(run, 'eliteX');
       spawnRing(run, kind, elite);
-      clocks.spawn = Math.max(0.34, 1.02 - run.time * 0.003);
+      clocks.spawn = Math.max(0.34, 1.02 - run.time * 0.003) / cl(run, 'spawn');
     }
     if (!aliveBoss) {
       clocks.boss -= dt;
@@ -3017,7 +3067,7 @@
         const kind = order[run.bossRoster % 3];
         run.bossRoster += 1;
         spawnBoss(run, kind);
-        clocks.boss = 68;
+        clocks.boss = 68 * cl(run, 'boss');
       }
       clocks.train -= dt;
       if (clocks.train <= 0 && !run.train) {
@@ -3347,7 +3397,7 @@
   function bellMult(run) {
     const p = run.player;
     const base = 1 + (p.bellBonus || 0) + (p.up.greed || 0) * 0.15;
-    return base + p.stars * 0.22 * (p.up.chaos || 0);
+    return (base + p.stars * 0.22 * (p.up.chaos || 0)) * cl(run, 'bells');
   }
 
   function blast(run, e) {
@@ -3416,7 +3466,7 @@
       return;
     }
     run.stats.bosses += 1;
-    run.clocks.boss = 60;
+    run.clocks.boss = 60 * cl(run, 'boss');
     run.player.estus = Math.min(run.player.estusMax, run.player.estus + 1);
     for (let i = 0; i < 3; i++) burstPickup(run, e.x + (i - 1) * 16, e.y, 'heart', 1, true);
     restock(run);
@@ -3517,7 +3567,7 @@
     if (p.superT > 0 || p.dashT > 0) return;
     const brief = !(opts && opts.ignoreBrief);
     if (brief && p.iframes > 0) return;
-    amount = Math.max(1, Math.round(amount * (1 + run.stats.dinners * 0.08) * tierOf(run).dmg));
+    amount = Math.max(1, Math.round(amount * (1 + run.stats.dinners * 0.08) * tierOf(run).dmg * cl(run, 'dmg')));
     p.lastHit = key || 'zone';
     run.channel = 0;
     p.sinceHit = 0;
@@ -4029,6 +4079,9 @@
     KINDS: KINDS,
     DEEDS: DEEDS,
     TIERS: TIERS,
+    CLAUSES: CLAUSES,
+    dailyFor: dailyFor,
+    clauseOf: clauseOf,
     SOURCES: SOURCES,
     LORE: LORE,
     BOSS_TITLE: BOSS_TITLE,

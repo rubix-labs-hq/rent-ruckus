@@ -22,7 +22,7 @@
     'build', 'shop', 'shopbells', 'wares', 'victory', 'winstats', 'reroll', 'toasts', 'drop', 'retry',
     'resume', 'leave', 'keepgoing', 'workshop', 'codex', 'help', 'deeds', 'receipts', 'receiptcount', 'tiers',
     'codexbody', 'codextabs', 'dmglist', 'earned', 'bosstitle', 'bossmarks', 'daychip', 'tierchip', 'lease', 'openlease', 'leasebuy', 'leaserestore', 'leasestatus', 'leaseprice',
-    'pausesub', 'pausebuild', 'deadworkshop', 'deadreceiptcount'].forEach(function (id) {
+    'pausesub', 'pausebuild', 'deadworkshop', 'deadreceiptcount', 'daily', 'dailyname', 'dailyblurb', 'dailymeta'].forEach(function (id) {
     el[id] = document.getElementById(id);
   });
   el.test = document.getElementById('test-out');
@@ -228,11 +228,85 @@
     return heroUnlocked(hero) ? hero.id : 'plumber';
   }
 
-  function freshRun(stain) {
-    const seed = demo && params.get('seed') ? Number(params.get('seed')) : (Date.now() ^ (Math.random() * 1e9)) >>> 0;
+  // The daily lease: today's seed and clause, a best for the day and a streak
+  // of days played. Saved under its own key; it never touches the overall best.
+  function loadDaily() {
+    const d = loadJSON('bonk-daily-v1') || {};
+    return {
+      key: typeof d.key === 'string' ? d.key : '',
+      best: d.best && typeof d.best === 'object' ? d.best : null,
+      tries: d.tries | 0,
+      streak: d.streak | 0,
+      last: typeof d.last === 'string' ? d.last : '',
+    };
+  }
+
+  function dayBefore(key) {
+    const parts = key.split('-').map(Number);
+    const d = new Date(parts[0], parts[1] - 1, parts[2] - 1);
+    return Sim.dailyFor(d).key;
+  }
+
+  // The daily as of `key` (default today): its best, tries and live streak.
+  function dailyView(key) {
+    const today = Sim.dailyFor(new Date());
+    const day = key || today.key;
+    const save = loadDaily();
+    const fresh = save.key === day;
+    const alive = save.last === today.key || save.last === dayBefore(today.key);
+    return {
+      today: today,
+      best: fresh ? save.best : null,
+      tries: fresh ? save.tries : 0,
+      streak: alive ? save.streak : 0,
+    };
+  }
+
+  function beats(a, b) {
+    return !b || a.dinners > b.dinners || (a.dinners === b.dinners && a.time > b.time);
+  }
+
+  // Record a finished daily run against the day it started, so a run that
+  // crosses midnight still counts. Returns true for a new best that day.
+  function recordDaily(score) {
+    const day = run.daily;
+    if (!day) return false;
+    const save = loadDaily();
+    // A newer day already has results: keep them.
+    if (save.key && save.key > day) return false;
+    if (save.key !== day) { save.key = day; save.best = null; save.tries = 0; }
+    if (save.last !== day) {
+      save.streak = save.last === dayBefore(day) ? save.streak + 1 : 1;
+      save.last = day;
+    }
+    save.tries += 1;
+    const beat = beats(score, save.best);
+    if (beat) save.best = score;
+    saveJSON('bonk-daily-v1', save);
+    return beat;
+  }
+
+  function buildDaily() {
+    if (!el.daily) return;
+    const v = dailyView();
+    el.dailyname.textContent = v.today.clause.name;
+    el.dailyblurb.textContent = v.today.clause.blurb;
+    const bits = [];
+    bits.push(v.best ? 'Today ' + clock(v.best.time) : 'Not played today');
+    if (v.streak > 1) bits.push(v.streak + '-day streak');
+    el.dailymeta.textContent = bits.join(' · ');
+    el.daily.setAttribute('aria-label', 'Daily lease: ' + v.today.clause.name + '. ' + v.today.clause.blurb + ' ' + bits.join('. ') + '.');
+  }
+
+  function freshRun(stain, daily) {
+    const today = daily ? Sim.dailyFor(new Date()) : null;
+    const seed = today ? today.seed
+      : demo && params.get('seed') ? Number(params.get('seed')) : (Date.now() ^ (Math.random() * 1e9)) >>> 0;
     run = Sim.createRun({
       seed: seed,
-      stain: stain,
+      clause: today ? today.clause.id : null,
+      daily: today ? today.key : '',
+      stain: today ? null : stain,
       hero: selectedHero(),
       perks: meta.deeds,
       tier: selectedTier(),
@@ -255,6 +329,7 @@
     showBest();
     buildHeroes();
     buildTiers();
+    buildDaily();
     menuCounts();
   }
 
@@ -1191,8 +1266,11 @@
     el.xpfill.style.width = (100 * Math.min(1, ui.xp / Math.max(1, ui.xpNeed))) + '%';
     el.clock.textContent = clock(ui.time);
     el.daychip.dataset.night = ui.night > 0.5 ? '1' : '0';
-    el.tierchip.hidden = !ui.tier;
-    if (ui.tier) {
+    el.tierchip.hidden = !ui.tier && !run.clause;
+    if (run.clause) {
+      el.tierchip.dataset.tier = 'daily';
+      el.tierchip.textContent = 'Daily';
+    } else if (ui.tier) {
       el.tierchip.dataset.tier = String(ui.tier);
       el.tierchip.textContent = ui.tier > 1 ? 'Final' : 'Hike';
     }
@@ -1342,7 +1420,7 @@
         run.stats.kills + ' toys bonked',
         run.stats.bosses + ' bosses',
         'Level ' + run.player.level,
-        ui.receipts + ' receipts so far on a ' + ui.tierName.toLowerCase(),
+        ui.receipts + ' receipts so far on ' + (run.clause ? 'the daily lease' : 'a ' + ui.tierName.toLowerCase()),
       ]);
       el.keepgoing && safeFocus(el.keepgoing);
     } else if (run.mode !== 'victory') winShown = false;
@@ -1353,7 +1431,7 @@
       if (token !== pauseBuildToken) {
         pauseBuildToken = token;
         if (el.pausesub) {
-          el.pausesub.textContent = clock(run.time) + ' · ' + run.stats.kills + ' bonked · Lv ' + ui.level + (ui.receipts > 0 ? ' · +' + ui.receipts + (ui.receipts === 1 ? ' receipt' : ' receipts') : '');
+          el.pausesub.textContent = (run.clause ? run.clause.name + ' · ' : '') + clock(run.time) + ' · ' + run.stats.kills + ' bonked · Lv ' + ui.level + (ui.receipts > 0 ? ' · +' + ui.receipts + (ui.receipts === 1 ? ' receipt' : ' receipts') : '');
         }
         el.pausebuild.replaceChildren();
         const all = Sim.EVOLUTIONS.concat(Sim.UPGRADES);
@@ -1417,12 +1495,14 @@
     const best = loadJSON('bonk-best-v1');
     const stats = run.stats;
     const score = { time: run.time, kills: stats.kills, bosses: stats.bosses, dinners: stats.dinners, earned: Math.floor(stats.earned), hero: run.player.hero };
-    const beat = !best || score.dinners > best.dinners || (score.dinners === best.dinners && score.time > best.time);
-    if (beat) saveJSON('bonk-best-v1', score);
+    // Daily runs keep their own best; the overall best stays a plain lease.
+    const beat = run.clause ? recordDaily(score) : beats(score, best);
+    if (beat && !run.clause) saveJSON('bonk-best-v1', score);
+    el.newbest.textContent = run.clause ? 'New best today.' : 'New best run.';
     el.newbest.hidden = !beat || run.time < 20;
     if (beat && run.time >= 20) audio.play('stamp');
     haptic(run.retired ? 'success' : 'warning');
-    if (!run.retired) saveJSON('bonk-stain-v1', run.stainDrop || null);
+    if (!run.retired && !run.clause) saveJSON('bonk-stain-v1', run.stainDrop || null);
     meta.runs += 1;
     const got = bankRun();
     el.earned.replaceChildren();
@@ -1456,10 +1536,17 @@
     el.epitaph.textContent = run.retired ? 'You retired to a nicer island. The note followed you there.' : ui.epitaph;
     el.retry.textContent = run.retired ? 'Drop in again' : 'Sign a new lease';
 
-    const rows = [
+    const rows = [];
+    if (run.clause) {
+      const dv = dailyView(run.daily);
+      rows.push(['Daily lease', run.clause.name]);
+      if (dv.best) rows.push([run.daily === dv.today.key ? 'Best today' : 'Best that day', clock(dv.best.time)]);
+      if (dv.streak > 1) rows.push(['Streak', dv.streak + ' days']);
+    }
+    rows.push(
       ['Time survived', clock(run.time)],
-      ['Residents bonked', String(stats.kills)],
-    ];
+      ['Residents bonked', String(stats.kills)]
+    );
     if (stats.bestCombo >= 2) rows.push(['Best combo', 'x' + stats.bestCombo]);
     if ((stats.perfectDodges | 0) > 0) rows.push(['Perfect dodges', String(stats.perfectDodges | 0)]);
     if (stats.bosses > 0) rows.push(['Bosses felled', String(stats.bosses)]);
@@ -1874,8 +1961,19 @@
     audio.resume();
     audio.play('dropin');
     const stain = run.retired ? loadJSON('bonk-stain-v1') : run.stainDrop;
-    freshRun(stain);
+    freshRun(stain, !!run.clause);
     Sim.begin(run, selectedHero());
+  }
+  // Drop straight into today's lease with the chosen hero.
+  function startDaily() {
+    if (run.mode !== 'title') return;
+    audio.resume();
+    audio.play('dropin');
+    panel = '';
+    for (const code in edge) edge[code] = false;
+    freshRun(null, true);
+    Sim.begin(run, selectedHero());
+    el.daily.blur();
   }
   function toTitle() {
     // Walking out mid-run still keeps what the run earned.
@@ -1886,6 +1984,22 @@
   }
 
   el.drop.addEventListener('click', start);
+  if (el.daily) {
+    el.daily.addEventListener('click', startDaily);
+    // Midnight turns the lease over even while the title card sits open.
+    let shownDay = Sim.dailyFor(new Date()).key;
+    setInterval(function () {
+      const key = Sim.dailyFor(new Date()).key;
+      if (key !== shownDay && run && run.mode === 'title') { shownDay = key; buildDaily(); }
+    }, 20000);
+    const explain = function () {
+      const c = Sim.dailyFor(new Date()).clause;
+      el.perk.textContent = 'Daily lease. ' + c.name + ': ' + c.blurb + ' One island seed for everyone today, on standard terms.';
+    };
+    el.daily.addEventListener('focus', explain);
+    el.daily.addEventListener('mouseenter', explain);
+    el.daily.addEventListener('mouseleave', function () { showHeroPerk(Sim.heroOf(selectedHero()), true); });
+  }
   ['workshop', 'codex', 'help', 'lease'].forEach(function (name) {
     document.getElementById('open' + name).addEventListener('click', function () { openPanel(name); });
     document.getElementById('close' + name).addEventListener('click', closePanel);

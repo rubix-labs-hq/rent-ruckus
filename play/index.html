@@ -74,6 +74,11 @@
         <div class="heroes" id="heroes" role="radiogroup" aria-label="Pick a hero"></div>
         <p class="perk" id="perk"></p>
         <div class="tiers" id="tiers" role="radiogroup" aria-label="Lease terms"></div>
+        <button type="button" id="daily" class="daily">
+          <span class="dtag">Daily</span>
+          <span class="dbody"><strong id="dailyname"></strong> <span id="dailyblurb"></span></span>
+          <span class="dmeta num" id="dailymeta"></span>
+        </button>
         <div class="buttons">
           <button type="button" id="drop">Drop in</button>
           <button type="button" id="openworkshop" class="quiet small">Workshop <span class="count num" id="receiptcount">0</span></button>
@@ -180,6 +185,7 @@
               <li><span class="pico" data-icon="ui-trophy" data-size="18" aria-hidden="true"></span><b>Evolutions</b>. Max a toy and own its partner, and the next pick fuses them.</li>
               <li><span class="pico" data-icon="ui-skull" data-size="18" aria-hidden="true"></span><b>Bosses</b> change their minds at the marks on their health bar. Red ground lands when its inner circle fills.</li>
               <li><span class="pico" data-icon="ui-clock" data-size="18" aria-hidden="true"></span><b>Night</b> falls and lifts again. Lights are safe to read by. A bailiff's shield stops shots from the front: bonk it or get behind.</li>
+              <li><span class="pico" data-icon="ui-clock" data-size="18" aria-hidden="true"></span><b>Daily lease</b>. One island seed and one clause a day, on standard terms. It keeps its own best for the day and counts your streak.</li>
             </ul>
           </div>
         </div>

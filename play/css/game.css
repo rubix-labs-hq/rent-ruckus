@@ -1472,6 +1472,45 @@ kbd { min-width: 22px; height: 22px; padding: 0 5px; font-size: 11px; border-bot
 .tierchip { background: #ff9f4a; }
 .tierchip[data-tier="2"] { background: var(--red-hot); color: #fff; }
 .tierchip + .chip { margin-left: 0; }
+.tierchip[data-tier="daily"] { background: var(--shield); color: var(--ink); }
+
+/* Today's lease: one ticket-stub row under the lease terms. */
+.card button.daily {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin: -2px 0 12px;
+  padding: 6px 12px 7px 6px;
+  border-radius: 14px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.2;
+  text-align: left;
+  box-shadow: var(--lift-sm);
+}
+.card button.daily:hover { background: #fff6dc; }
+.daily .dtag {
+  padding: 5px 8px 6px;
+  border-radius: 9px;
+  background: var(--shield);
+  font-family: var(--display);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.daily .dbody { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daily .dbody strong { font-family: var(--display); font-weight: 400; font-size: 17px; }
+.daily .dmeta { color: var(--muted); font-weight: 700; white-space: nowrap; }
+@media (max-width: 720px), (max-height: 500px) and (orientation: landscape) {
+  #dailyblurb { display: none; }
+}
 
 /* ---- Small windows ---- */
 @media (max-width: 720px) {
@@ -1737,7 +1776,7 @@ body[data-layout="portrait"] .deadcard { border-radius: 6px 6px 24px 24px; paddi
 body[data-layout="portrait"] .newbest { position: static; width: fit-content; margin: 2px 0 10px 4px !important; font-size: 15px !important; rotate: -3deg; }
 body[data-layout="portrait"] .shopcard h2 { font-size: 38px; }
 body[data-layout="portrait"] .codexbody { max-height: 54vh; }
-/* Short phones and the 9:16 feed: tighter copy, leases as three tabs. */
+/* Short phones and the 9:16 feed: tighter copy. */
 @media (max-height: 720px) {
   body[data-layout="portrait"] .card { padding: 14px; }
   body[data-layout="portrait"] .titlecard h1 { font-size: clamp(56px, 18vw, 72px); margin-bottom: 6px; }
@@ -1746,10 +1785,6 @@ body[data-layout="portrait"] .codexbody { max-height: 54vh; }
   body[data-layout="portrait"] .heroes { margin-bottom: 8px; gap: 6px; }
   body[data-layout="portrait"] .card .hero { padding: 4px 6px; }
   body[data-layout="portrait"] .hero canvas { width: 34px; height: 34px; }
-  body[data-layout="portrait"] .tiers { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
-  body[data-layout="portrait"] .card .tier { justify-content: center; align-items: center; text-align: center; min-height: 44px; padding: 4px 6px 6px; }
-  body[data-layout="portrait"] .card .tier span { display: none; }
-  body[data-layout="portrait"] .tier strong { font-size: 15px; }
   body[data-layout="portrait"] #titlemute { top: 42px; }
   body[data-layout="portrait"] .deadcard h2 { font-size: 40px; }
   body[data-layout="portrait"] .deadcard > p { font-size: 15px; margin-bottom: 8px; }
@@ -1870,8 +1905,12 @@ body:not([data-mode="play"]):not([data-mode="drop"]) .abilities { display: none;
   body:not([data-input="touch"]) .abilities { display: none; }
 }
 
-body[data-layout="portrait"] .tiers { grid-template-columns: 1fr; gap: 6px; }
-body[data-layout="portrait"] .card .tier { flex-direction: row; align-items: baseline; gap: 8px; }
+/* Phones: leases as three tabs, so the daily lease and the menu row fit.
+   The perk line spells out a lease when it is focused or tapped. */
+body[data-layout="portrait"] .tiers { grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+body[data-layout="portrait"] .card .tier { flex-direction: column; justify-content: center; align-items: center; gap: 0; text-align: center; min-height: 44px; padding: 4px 6px 6px; }
+body[data-layout="portrait"] .card .tier span { display: none; }
+body[data-layout="portrait"] .tier strong { font-size: 15px; }
 body[data-layout="portrait"] .deeds,
 body[data-layout="portrait"] .codexgrid,
 body[data-layout="portrait"] .results,
@@ -1889,10 +1928,6 @@ body[data-layout="portrait"][data-input="pad"] .help-group[data-help="pad"] { or
 body[data-layout="portrait"] .aicon canvas { width: 20px !important; height: 20px !important; margin-bottom: 1px; }
 body[data-layout="portrait"] .ability[data-act="bonk"] .aicon,
 body[data-layout="portrait"] .ability[data-act="dash"] .aicon { display: none; }
-@media (max-height: 720px) {
-  body[data-layout="portrait"] .tiers { grid-template-columns: repeat(3, 1fr); }
-  body[data-layout="portrait"] .card .tier { flex-direction: column; align-items: center; gap: 0; }
-}
 
 /* A boss is being introduced: clear the screen for it. */
 body[data-cine="1"] #hud > :not(.top),

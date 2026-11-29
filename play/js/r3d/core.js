@@ -627,6 +627,7 @@
     const U = R.uniforms;
     U.uTime.value = state.time;
     if (run.player) U.uHero.value.set(run.player.x, 0, run.player.y);
+    updateCut(run, dt);
 
     R.world.update(run, fdt, state);
     R.fx.begin();
@@ -648,6 +649,27 @@
       state.renderer.render(state.scene, state.camera);
     }
     if (ctx2d) R.fx.overlay(ctx2d, run, w, h, dpr, dt);
+  }
+
+  // Where the hero sits on screen, so houses and trees in front of them dither
+  // away. The cut eases in and out rather than popping.
+  const _cv = new T.Vector3();
+  function updateCut(run, dt) {
+    const U = R.uniforms;
+    if (!U.uCut) return;
+    const p = run.player;
+    const on = !!p && run.mode !== 'title' && run.mode !== 'dead';
+    const k = U.uCutK.value;
+    k.y += ((on ? 1 : 0) - k.y) * Math.min(1, dt * 8);
+    if (!p || k.y < 0.01) { U.uCut.value.w = 0; return; }
+    const cam = state.camera;
+    _cv.set(p.x, 34, p.y).applyMatrix4(cam.matrixWorldInverse);
+    const depth = -_cv.z;
+    if (!(depth > 1)) { U.uCut.value.w = 0; return; }
+    _cv.set(p.x, 34, p.y).project(cam);
+    const rad = p.riding ? 110 : 78;
+    U.uCut.value.set(_cv.x, _cv.y, depth, cam.projectionMatrix.elements[5] * rad / depth);
+    k.x = state.h > 0 ? state.w / state.h : 1;
   }
 
   // Step down the pixel ratio if frames run long, and back up if there is room.
