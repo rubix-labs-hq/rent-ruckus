@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1c1220">
+  <meta name="description" content="One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Rent Ruckus">
+  <meta property="og:description" content="One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Rent Ruckus</title>
+  <link rel="icon" href="assets/icon.svg">
+  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <link rel="stylesheet" href="css/game.css">
+  <link rel="manifest" href="manifest.webmanifest">
+</head>
+<body>
+  <div id="stage">
+    <canvas id="view3d" aria-hidden="true" hidden></canvas>
+    <canvas id="view" width="1280" height="720"></canvas>
+    <ol id="toasts" aria-live="polite"></ol>
+    <div id="hud">
+      <div class="top">
+        <div class="sticker vitals">
+          <div class="row"><span class="pico heart heart-ico" data-icon="ui-heart" data-size="18" aria-hidden="true"></span><span id="hp" class="num">100</span><span class="slash">/</span><span id="hpmax" class="num">100</span><span id="tierchip" class="chip tierchip" hidden></span><span id="oneup" class="chip" hidden><span class="chip-long">Spare life</span><span class="chip-short" aria-hidden="true">1UP</span></span></div>
+          <div class="hpstack">
+            <div class="barline hpbar" aria-hidden="true"><span id="hpghost"></span><span id="hpfill"></span></div>
+            <div class="barline shield" id="shieldrow" hidden><span id="shieldfill"></span></div>
+          </div>
+          <div class="xp"><span id="lv" class="num">1</span><span class="barline xpbar"><span id="xpfill"></span></span><span id="daychip" class="daychip" data-night="0" aria-hidden="true"></span><span id="clock" class="num">0:00</span></div>
+        </div>
+        <div class="boss" id="boss" hidden>
+          <div id="bosstitle" class="bosstitle"></div>
+          <div id="bossname">Boss</div>
+          <div class="barline bossbar"><span id="bossghost"></span><span id="bossfill"></span><em id="bossmarks" aria-hidden="true"></em></div>
+        </div>
+        <div class="sticker purse">
+          <div class="stat" title="Bells: spend them at the merchant or pay the note"><span class="pico" data-icon="ui-bell" data-size="18" aria-hidden="true"></span><span class="plabel">Bells</span> <b id="bells" class="num">0</b></div>
+          <div class="stat" title="Note: what you still owe the landlord"><span class="pico" data-icon="ui-note" data-size="18" aria-hidden="true"></span><span class="plabel">Note</span> <b id="note" class="num">80</b></div>
+          <div class="stat" title="Stars: how wanted you are"><span class="pico" data-icon="ui-star" data-size="18" aria-hidden="true"></span><span class="plabel">Stars</span> <b id="stars" class="num">0</b></div>
+          <div class="purse-buttons">
+            <button type="button" id="pausebtn" aria-label="Pause">Pause</button>
+            <button type="button" id="mute">Sound on</button>
+          </div>
+        </div>
+        <div class="callouts">
+          <p id="banner" aria-live="polite"></p>
+          <p id="channel" hidden>The fire is catching.</p>
+          <div class="log">
+            <p id="hint"></p>
+            <ol id="feed"></ol>
+          </div>
+        </div>
+      </div>
+      <p id="combo" hidden><span id="combotext"></span><i id="combobar" aria-hidden="true"></i></p>
+      <div class="abilities" id="bar">
+        <button type="button" class="ability" data-act="bonk"><span class="aicon" data-icon="act-bonk"></span><b class="alabel">Bonk</b><span class="key">click</span><i></i></button>
+        <button type="button" class="ability" data-act="dash"><span class="aicon" data-icon="act-dash"></span><b class="alabel">Dash</b><span class="key">space</span><i></i></button>
+        <button type="button" class="ability" data-act="flask"><span class="aicon" data-icon="act-flask"></span><b class="alabel">Flask 3</b><span class="key">E</span><i></i><span class="pips" aria-hidden="true"></span></button>
+        <button type="button" class="ability" data-act="wall"><span class="aicon" data-icon="act-wall"></span><b class="alabel">Wall 2</b><span class="key">Q</span><i></i><span class="pips" aria-hidden="true"></span></button>
+        <button type="button" class="ability" data-act="box"><span class="aicon" data-icon="act-box"></span><b class="alabel">Box</b><span class="key">F</span><i></i></button>
+        <button type="button" class="ability" data-act="honk"><span class="aicon" data-icon="act-honk"></span><b class="alabel">Honk</b><span class="key">R</span><i></i></button>
+        <button type="button" class="ability" data-act="kart"><span class="aicon" data-icon="act-kart"></span><b class="alabel">Kart</b><span class="key">shift</span><i></i></button>
+        <button type="button" class="ability" data-act="limit"><span class="aicon" data-icon="act-limit"></span><b class="alabel">Limit</b><span class="key">C</span><i></i></button>
+      </div>
+    </div>
+    <div id="stick" aria-hidden="true"><span></span><b>MOVE</b></div>
+    <div id="modal" class="modal" data-open="title">
+      <div class="card titlecard" id="title">
+        <p class="kicker">A roguelite about property</p>
+        <h1>RENT<br>RUCKUS</h1>
+        <p class="lede">One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.</p>
+        <div class="heroes" id="heroes" role="radiogroup" aria-label="Pick a hero"></div>
+        <p class="perk" id="perk"></p>
+        <div class="tiers" id="tiers" role="radiogroup" aria-label="Lease terms"></div>
+        <div class="buttons">
+          <button type="button" id="drop">Drop in</button>
+          <button type="button" id="openworkshop" class="quiet small">Workshop <span class="count num" id="receiptcount">0</span></button>
+          <button type="button" id="opencodex" class="quiet small">Collection <span class="count num" id="trophycount">0/0</span></button>
+          <button type="button" id="openlease" class="quiet small leasebtn" hidden>Full Lease</button>
+          <button type="button" id="openhelp" class="quiet small" aria-label="How to play">Help</button>
+          <button type="button" id="titlemute" class="quiet small">Sound on</button>
+        </div>
+        <p class="help" id="best"></p>
+      </div>
+      <div class="card widecard" id="workshop" role="dialog" aria-modal="true" aria-labelledby="workshop-h" hidden>
+        <h2 id="workshop-h">Workshop</h2>
+        <p>Every run ends in receipts. Receipts buy fixtures that stay. You have <b id="receipts" class="num">0</b>.</p>
+        <div id="deeds" class="deeds"></div>
+        <div class="buttons">
+          <button type="button" id="closeworkshop">Back</button>
+        </div>
+      </div>
+      <div class="card widecard" id="codex" role="dialog" aria-modal="true" aria-labelledby="codex-h" hidden>
+        <h2 id="codex-h">Collection</h2>
+        <div class="tabs" id="codextabs" role="tablist">
+          <button type="button" role="tab" data-tab="trophies">Trophies</button>
+          <button type="button" role="tab" data-tab="toys">Toys</button>
+          <button type="button" role="tab" data-tab="foes">Residents</button>
+        </div>
+        <div id="codexbody" class="codexbody" tabindex="0" role="group" aria-label="Codex entries"></div>
+        <div class="buttons">
+          <button type="button" id="closecodex">Back</button>
+        </div>
+      </div>
+      <div class="card leasecard" id="lease" role="dialog" aria-modal="true" aria-labelledby="lease-h" hidden>
+        <p class="kicker">One purchase</p>
+        <h2 id="lease-h">The Full Lease</h2>
+        <ul class="leaselist">
+          <li><b>Gutter Goblin</b> inhales weak toys and shrugs off lava.</li>
+          <li><b>Overtime Intern</b> finishes weak toys with a bonk and keeps a shield.</li>
+          <li><b>Rent hike</b> and <b>Final demand</b>, the harder leases that pay more receipts, once you earn them.</li>
+          <li>Every run, boss, trophy and workshop fixture stays free either way.</li>
+        </ul>
+        <p class="leaseprice num" id="leaseprice"></p>
+        <p class="help" id="leasestatus" aria-live="polite"></p>
+        <div class="buttons">
+          <button type="button" id="leasebuy">Sign</button>
+          <button type="button" id="leaserestore" class="quiet small">Restore purchase</button>
+          <button type="button" id="closelease" class="quiet small">Back</button>
+        </div>
+      </div>
+      <div class="card widecard helpcard" id="help" role="dialog" aria-modal="true" aria-labelledby="help-h" hidden>
+        <h2 id="help-h">How to play</h2>
+        <div class="helpbody" tabindex="0" role="group" aria-label="Controls and rules">
+          <div class="help-groups">
+            <div class="help-group" data-help="keys">
+              <h3>Keyboard and mouse</h3>
+              <dl class="keys">
+                <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
+                <div><dt><kbd>Mouse</kbd></dt><dd>Aim</dd></div>
+                <div><dt><kbd>Click</kbd></dt><dd>Bonk</dd></div>
+                <div><dt><kbd>Space</kbd></dt><dd>Dash</dd></div>
+                <div><dt><kbd>E</kbd></dt><dd>Drink the flask</dd></div>
+                <div><dt><kbd>Q</kbd> <span>or</span> <kbd>X</kbd></dt><dd>Drop a wall</dd></div>
+                <div><dt><kbd>F</kbd></dt><dd>Hide in a box</dd></div>
+                <div><dt><kbd>R</kbd></dt><dd>Send the goose</dd></div>
+                <div><dt><kbd>Shift</kbd></dt><dd>Steal the kart</dd></div>
+                <div><dt><kbd>C</kbd></dt><dd>Spend a full limit</dd></div>
+                <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+                <div><dt><kbd>Arrows</kbd> <kbd>Enter</kbd></dt><dd>Menus</dd></div>
+              </dl>
+            </div>
+            <div class="help-group" data-help="touch">
+              <h3>Touch</h3>
+              <dl class="keys">
+                <div><dt><kbd>Drag lower left</kbd></dt><dd>Move</dd></div>
+                <div><dt><kbd>Hold Bonk</kbd></dt><dd>Bonk the nearest toy</dd></div>
+                <div><dt><kbd>Hold the field</kbd></dt><dd>Aim by hand</dd></div>
+                <div><dt><kbd>Dash</kbd></dt><dd>Dash. Hold while turning to drift.</dd></div>
+                <div><dt><kbd>Right thumb</kbd></dt><dd>Everything else</dd></div>
+              </dl>
+            </div>
+            <div class="help-group" data-help="pad">
+              <h3>Gamepad</h3>
+              <dl class="keys">
+                <div><dt><kbd>Left stick</kbd></dt><dd>Move</dd></div>
+                <div><dt><kbd>Right stick</kbd></dt><dd>Aim</dd></div>
+                <div><dt><kbd>RT</kbd></dt><dd>Bonk</dd></div>
+                <div><dt><kbd>A</kbd></dt><dd>Dash</dd></div>
+                <div><dt><kbd>B</kbd></dt><dd>Drink the flask</dd></div>
+                <div><dt><kbd>X</kbd></dt><dd>Drop a wall</dd></div>
+                <div><dt><kbd>Y</kbd></dt><dd>Send the goose</dd></div>
+                <div><dt><kbd>LB</kbd></dt><dd>Steal the kart</dd></div>
+                <div><dt><kbd>RB</kbd></dt><dd>Hide in a box</dd></div>
+                <div><dt><kbd>LT</kbd></dt><dd>Spend a full limit</dd></div>
+                <div><dt><kbd>Start</kbd></dt><dd>Pause</dd></div>
+              </dl>
+            </div>
+          </div>
+          <div class="help-rules">
+            <h3>How the island works</h3>
+            <ul class="rules">
+              <li><span class="pico" data-icon="ui-bell" data-size="18" aria-hidden="true"></span><b>Bells</b> drop from bonked toys. Each one pays the landlord or the merchant, never both.</li>
+              <li><span class="pico" data-icon="ui-note" data-size="18" aria-hidden="true"></span><b>Note</b> is what you owe. Clear it and you hit harder for good. Then a bigger note arrives.</li>
+              <li><span class="pico" data-icon="ui-star" data-size="18" aria-hidden="true"></span><b>Stars</b> are heat. Cross the yellow property line and you are wanted.</li>
+              <li><span class="pico" data-icon="ui-heart" data-size="18" aria-hidden="true"></span><b>Campfire</b>, down-right of the drop pad. Stand still on it to refill the flask, clear your stars and pay the note.</li>
+              <li><span class="pico" data-icon="ui-receipt" data-size="18" aria-hidden="true"></span><b>Merchant</b>, the hooded one by the houses. Stand still beside them to shop.</li>
+              <li><span class="pico" data-icon="ui-trophy" data-size="18" aria-hidden="true"></span><b>Evolutions</b>. Max a toy and own its partner, and the next pick fuses them.</li>
+              <li><span class="pico" data-icon="ui-skull" data-size="18" aria-hidden="true"></span><b>Bosses</b> change their minds at the marks on their health bar. Red ground lands when its inner circle fills.</li>
+              <li><span class="pico" data-icon="ui-clock" data-size="18" aria-hidden="true"></span><b>Night</b> falls and lifts again. Lights are safe to read by. A bailiff's shield stops shots from the front: bonk it or get behind.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="buttons">
+          <button type="button" id="closehelp">Back</button>
+        </div>
+      </div>
+      <div class="card deadcard" id="dead" role="dialog" aria-modal="true" aria-labelledby="deadtitle" hidden>
+        <h2 id="deadtitle">Evicted.</h2>
+        <p id="newbest" class="newbest" hidden>New best run.</p>
+        <p id="epitaph"></p>
+        <div class="results">
+          <ul id="stats"></ul>
+          <div class="dmg">
+            <h3>Damage dealt</h3>
+            <ol id="dmglist"></ol>
+          </div>
+        </div>
+        <ul id="build" class="build"></ul>
+        <p id="earned" class="earned"></p>
+        <div class="buttons">
+          <button type="button" id="retry">Sign a new lease</button>
+          <button type="button" id="deadworkshop" class="quiet">Workshop <span class="count num" id="deadreceiptcount">0</span></button>
+          <button type="button" id="totitle" class="quiet">Change hero</button>
+        </div>
+      </div>
+      <div class="card pausecard" id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-h" hidden>
+        <h2 id="pause-h">Paused</h2>
+        <p id="pausesub">The toys are waiting. So is the note.</p>
+        <ul id="pausebuild" class="build pausebuild" hidden></ul>
+        <div class="settings">
+          <label>Music <input type="range" id="vol-music" min="0" max="100" step="5"></label>
+          <label>Effects <input type="range" id="vol-sfx" min="0" max="100" step="5"></label>
+          <label class="check"><input type="checkbox" id="opt-shake"> Screen shake and hit pause</label>
+          <label class="check"><input type="checkbox" id="opt-numbers"> Damage numbers</label>
+          <label class="check"><input type="checkbox" id="opt-light"> Day, night and lighting</label>
+          <label class="check"><input type="checkbox" id="opt-3d"> 3D world</label>
+        </div>
+        <div class="buttons">
+          <button type="button" id="resume">Keep bonking</button>
+          <button type="button" id="quit" class="quiet">Quit to title</button>
+        </div>
+      </div>
+      <div class="card shopcard" id="shop" role="dialog" aria-modal="true" aria-labelledby="shop-h" hidden>
+        <h2 id="shop-h">Odds &amp; Ends</h2>
+        <p>You have <b id="shopbells" class="num">0</b> bells. The landlord does not need to know.</p>
+        <div id="wares" class="wares"></div>
+        <div class="buttons">
+          <button type="button" id="leave">Leave</button>
+        </div>
+      </div>
+      <div class="card wincard" id="victory" role="dialog" aria-modal="true" aria-labelledby="victory-h" hidden>
+        <h2 id="victory-h">Rent holiday.</h2>
+        <p>The landlord is out. The island is yours, sort of. His brother owns the storm.</p>
+        <ul id="winstats"></ul>
+        <div class="buttons">
+          <button type="button" id="keepgoing">Keep bonking</button>
+          <button type="button" id="cashout" class="quiet">Cash out</button>
+        </div>
+      </div>
+      <div class="levelup" id="level" role="dialog" aria-modal="true" aria-labelledby="level-h" hidden>
+        <h2 id="level-h">Pick a toy</h2>
+        <div id="cards"></div>
+        <button type="button" id="reroll" class="reroll">Reroll</button>
+      </div>
+    </div>
+    <div id="test-out" hidden></div>
+  </div>
+  <script src="js/vendor/three.bundle.js"></script>
+  <script src="js/models3d.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/r3d/core.js"></script>
+  <script src="js/r3d/models.js"></script>
+  <script src="js/r3d/world.js"></script>
+  <script src="js/r3d/actors.js"></script>
+  <script src="js/r3d/fx.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
