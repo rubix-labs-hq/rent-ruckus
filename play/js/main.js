@@ -84,6 +84,7 @@
   let deathShown = false;
   let banked = false;
   let winShown = false;
+  let reviewRunCounted = false;
   let view = { w: 800, h: 600, dpr: 1 };
   let stickId = null;
   let stick = null;
@@ -317,6 +318,7 @@
     deathShown = false;
     banked = false;
     winShown = false;
+    reviewRunCounted = false;
     cardToken = '';
     shopToken = '';
     panel = '';
@@ -640,6 +642,10 @@
   });
   window.addEventListener('rr-foreground', function () {
     if (!muted) audio.resume();
+  });
+  window.addEventListener('rr-deeplink', function (e) {
+    const d = e.detail || {};
+    handleDeepLink(d.route || d.url || '');
   });
 
   function toast(kind, name, desc) {
@@ -1423,6 +1429,11 @@
         ui.receipts + ' receipts so far on ' + (run.clause ? 'the daily lease' : 'a ' + ui.tierName.toLowerCase()),
       ]);
       el.keepgoing && safeFocus(el.keepgoing);
+      if (!demo) {
+        const countRun = !reviewRunCounted;
+        reviewRunCounted = true;
+        postNative({ type: 'review', event: 'victory', countRun: countRun });
+      }
     } else if (run.mode !== 'victory') winShown = false;
 
     if (run.mode === 'pause' && el.pausebuild) {
@@ -1505,6 +1516,10 @@
     if (!run.retired && !run.clause) saveJSON('bonk-stain-v1', run.stainDrop || null);
     meta.runs += 1;
     const got = bankRun();
+    if (!demo && !reviewRunCounted && run.time >= 20) {
+      reviewRunCounted = true;
+      postNative({ type: 'review', event: 'run_complete' });
+    }
     el.earned.replaceChildren();
     if (got > 0) {
       const line = document.createElement('span');
@@ -1975,6 +1990,46 @@
     Sim.begin(run, selectedHero());
     el.daily.blur();
   }
+  function handleDeepLink(route) {
+    if (!run) return false;
+    const today = Sim.dailyFor(new Date());
+    const decision = Sim.routeDeepLink(route, run, today.key, { demo: demo, storeBusy: panel === 'lease' && store.busy });
+    if (decision.action === 'start-daily') {
+      if (run.mode === 'dead' && !deathShown) {
+        deathShown = true;
+        showDeath(Sim.ui(run));
+      }
+      audio.resume();
+      audio.play('dropin');
+      panel = '';
+      releaseAll();
+      simAcc = 0;
+      for (const code in edge) edge[code] = false;
+      freshRun(null, true);
+      Sim.begin(run, selectedHero());
+      if (el.daily) el.daily.blur();
+      return true;
+    }
+    if (decision.action === 'already-daily') {
+      if (decision.pause) {
+        releaseAll();
+        simAcc = 0;
+        Sim.setPaused(run, true);
+      }
+      toast('Daily lease', 'Already in progress', 'Resume your run to keep playing today\'s daily lease.');
+      return false;
+    }
+    if (decision.action === 'mid-game') {
+      if (decision.pause) {
+        releaseAll();
+        simAcc = 0;
+        Sim.setPaused(run, true);
+      }
+      toast('Daily lease', 'Run in progress', 'Finish this run or quit to title to drop into today\'s daily lease.');
+      return false;
+    }
+    return false;
+  }
   function toTitle() {
     // Walking out mid-run still keeps what the run earned.
     const got = run.mode === 'pause' || run.mode === 'victory' ? bankRun() : 0;
@@ -2101,6 +2156,7 @@
     start: start,
     retry: retry,
     toTitle: toTitle,
+    handleDeepLink: handleDeepLink,
   };
 
   boot();
