@@ -4062,6 +4062,34 @@
     };
   }
 
+  function parseDeepLink(raw) {
+    if (typeof raw !== 'string') return null;
+    const text = raw.trim();
+    if (!text) return null;
+    if (text.toLowerCase() === 'daily-lease') return 'daily-lease';
+    const match = text.match(/^rentruckus:\/\/([^?#]*)/i);
+    if (!match) return null;
+    const authority = match[1];
+    if (authority.indexOf(':') !== -1) return null;
+    const body = authority.replace(/^\/+|\/+$/g, '').toLowerCase();
+    return body === 'daily-lease' ? 'daily-lease' : null;
+  }
+
+  function routeDeepLink(route, run, todayKey, opts) {
+    const resolved = parseDeepLink(route);
+    if (resolved !== 'daily-lease') return { action: 'ignore' };
+    if (opts && opts.demo) return { action: 'ignore' };
+    if (opts && opts.storeBusy) return { action: 'defer' };
+    if (!run || run.mode === 'title' || run.mode === 'dead') {
+      return { action: 'start-daily' };
+    }
+    const sameDaily = !!(run.clause && todayKey && run.daily === todayKey);
+    return {
+      action: sameDaily ? 'already-daily' : 'mid-game',
+      pause: run.mode === 'play' || run.mode === 'drop',
+    };
+  }
+
   return {
     WORLD: WORLD,
     UPGRADES: UPGRADES,
@@ -4082,6 +4110,8 @@
     CLAUSES: CLAUSES,
     dailyFor: dailyFor,
     clauseOf: clauseOf,
+    parseDeepLink: parseDeepLink,
+    routeDeepLink: routeDeepLink,
     SOURCES: SOURCES,
     LORE: LORE,
     BOSS_TITLE: BOSS_TITLE,
