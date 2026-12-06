@@ -313,7 +313,7 @@
     bits.push(v.best ? 'Today ' + clock(v.best.time) : 'Not played today');
     if (v.streak > 1) bits.push(v.streak + '-day streak');
     el.dailymeta.textContent = bits.join(' · ');
-    el.daily.setAttribute('aria-label', 'Daily lease: ' + v.today.clause.name + '. ' + v.today.clause.blurb + ' ' + bits.join('. ') + '.');
+    el.daily.removeAttribute('aria-label');
   }
 
   function freshRun(stain, daily) {
@@ -420,7 +420,7 @@
       const sub = document.createElement('span');
       sub.textContent = open ? hero.blurb : heroLockText(hero);
       if (paidLocked(hero.id)) btn.dataset.paid = '1';
-      btn.append(ic, name, sub);
+      btn.append(ic, name, ' ', sub);
       btn.addEventListener('focus', function () { syncRadioTabIndex(btn); showHeroPerk(hero, open); });
       btn.addEventListener('click', function () {
         audio.resume();
@@ -469,7 +469,7 @@
       const sub = document.createElement('span');
       sub.textContent = open ? t.blurb : 'Locked. ' + tierLockText(t);
       if (paidLocked(t.id)) btn.dataset.paid = '1';
-      btn.append(name, sub);
+      btn.append(name, ' ', sub);
       btn.addEventListener('focus', function () { syncRadioTabIndex(btn); showTierPerk(t, open); });
       btn.addEventListener('click', function () {
         audio.resume();
@@ -540,8 +540,8 @@
       const price = document.createElement('b');
       price.textContent = maxed ? 'Fitted' : cost + (cost === 1 ? ' receipt' : ' receipts');
       pips.appendChild(price);
-      btn.append(icon(d.icon, 48), name, desc, pips);
-      btn.setAttribute('aria-label', d.name + '. ' + d.desc + ' ' + (maxed ? 'Fitted.' : 'Rank ' + rank + ' of ' + d.costs.length + '. Costs ' + cost + (cost === 1 ? ' receipt.' : ' receipts.')));
+      btn.append(icon(d.icon, 48), name, ' ', desc, ' ', pips);
+      btn.setAttribute('aria-label', d.name + '. ' + d.desc + ' ' + (maxed ? 'Fitted.' : cost + (cost === 1 ? ' receipt.' : ' receipts.') + ' Rank ' + rank + ' of ' + d.costs.length + '.'));
       btn.addEventListener('click', function () {
         audio.resume();
         // Price the deed against the latest save. If another tab changed its rank,
@@ -1929,12 +1929,12 @@
       const rarity = document.createElement('i');
       rarity.className = 'rarity';
       rarity.textContent = evo ? 'Evolution' : (c.rarity || 'Common');
-      metaRow.append(keycap, rarity);
+      metaRow.append(keycap, ' ', rarity);
       if (!evo && c.level === 1) {
         const nt = document.createElement('b');
         nt.className = 'newtag';
         nt.textContent = 'New';
-        metaRow.appendChild(nt);
+        metaRow.append(' ', nt);
       }
 
       const art = document.createElement('div');
@@ -1942,7 +1942,7 @@
       const title = document.createElement('strong');
       title.textContent = c.name;
       art.append(icon(c.id, 52), title);
-      body.append(metaRow, art);
+      body.append(metaRow, ' ', art);
 
       if (!evo && c.max > 1) {
         const ranks = document.createElement('div');
@@ -1959,23 +1959,24 @@
       const desc = document.createElement('span');
       desc.className = 'desc';
       desc.textContent = c.desc;
-      body.appendChild(desc);
+      body.append(' ', desc);
 
       if (!evo && c.partnerOwned) {
         const syn = document.createElement('mark');
         syn.className = 'synergy';
         syn.textContent = 'Partner owned';
-        body.appendChild(syn);
+        body.append(' ', syn);
       }
 
       if (c.hint) {
         const small = document.createElement('small');
         small.textContent = c.hint;
-        body.appendChild(small);
+        body.append(' ', small);
       }
 
       btn.append(band, body);
-      btn.setAttribute('aria-label', (i + 1) + '. ' + c.name + ', ' + (evo ? 'evolution' : (c.rarity || 'common') + ' rank ' + c.level + ' of ' + c.max) + '. ' + c.desc + (c.partnerOwned ? ' Partner owned.' : '') + (c.hint ? ' ' + c.hint : ''));
+      const endDot = function (s) { return !s ? '' : /[.!?]$/.test(s) ? s : s + '.'; };
+      btn.setAttribute('aria-label', (i + 1) + '. ' + (evo ? 'Evolution' : (c.rarity || 'Common')) + (!evo && c.level === 1 ? ' New' : '') + '. ' + c.name + '. ' + endDot(c.desc) + (!evo && c.partnerOwned ? ' Partner owned.' : '') + (c.hint ? ' ' + endDot(c.hint) : '') + (evo ? '' : ' Rank ' + c.level + ' of ' + c.max + '.'));
 
       if (allowTilt) {
         btn.addEventListener('pointermove', function (e) {
@@ -2015,7 +2016,7 @@
       btn.dataset.afford = w.afford ? '1' : '0';
       btn.dataset.usable = (w.sold || w.usable === false) ? '0' : '1';
       if (!w.sold && (w.usable === false || !w.afford)) btn.setAttribute('aria-disabled', 'true');
-      btn.innerHTML = '<em></em><strong></strong><span></span><b class="num"></b><small class="why"></small>';
+      btn.innerHTML = '<em></em> <strong></strong> <span></span> <b class="num"></b> <small class="why"></small>';
       btn.prepend(icon(w.id, 40));
       btn.querySelector('em').textContent = String(i + 1);
       btn.querySelector('strong').textContent = w.name;
