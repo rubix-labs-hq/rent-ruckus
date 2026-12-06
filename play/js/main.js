@@ -997,7 +997,7 @@
   }
 
   function modalButtons() {
-    return Array.prototype.filter.call(el.modal.querySelectorAll('button, input, summary'), function (b) {
+    return Array.prototype.filter.call(el.modal.querySelectorAll('a[href], button, input, summary'), function (b) {
       return !b.disabled && b.offsetParent !== null && b.tabIndex >= 0;
     });
   }
@@ -1006,7 +1006,7 @@
     const open = el.modal.dataset.open;
     const root = open ? document.getElementById(open) : el.modal;
     if (!root) return [];
-    return Array.prototype.filter.call(root.querySelectorAll('button, input, summary, [tabindex="0"]'), function (b) {
+    return Array.prototype.filter.call(root.querySelectorAll('a[href], button, input, summary, [tabindex="0"]'), function (b) {
       return !b.disabled && b.offsetParent !== null && b.tabIndex >= 0;
     });
   }
@@ -2166,7 +2166,7 @@
     if (menuOpen && onControl && e.code === 'Space') return;
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
       // Explicit activation also works for the iOS controller's synthetic keys.
-      if (menuOpen && document.activeElement && ['BUTTON', 'SUMMARY', 'INPUT'].includes(document.activeElement.tagName)) {
+      if (menuOpen && document.activeElement && ['A', 'BUTTON', 'SUMMARY', 'INPUT'].includes(document.activeElement.tagName)) {
         e.preventDefault(); document.activeElement.click(); return;
       }
       if (run.mode === 'title') { e.preventDefault(); if (panel) closePanel(); else start(); }
