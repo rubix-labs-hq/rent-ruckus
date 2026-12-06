@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://rubix-labs-hq.github.io/rent-ruckus/sitemap.xml

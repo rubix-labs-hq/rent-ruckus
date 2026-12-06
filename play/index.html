@@ -6,34 +6,92 @@
   <meta name="theme-color" content="#1c1220">
   <meta name="description" content="One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Rent Ruckus">
+  <meta property="og:title" content="Play Rent Ruckus free in your browser">
   <meta property="og:description" content="One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.">
   <meta name="twitter:card" content="summary_large_image">
-  <title>Rent Ruckus</title>
-  <link rel="icon" href="assets/icon.svg">
-  <link rel="apple-touch-icon" href="assets/icon.svg">
+  <title>Play Rent Ruckus free in your browser</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
   <link rel="stylesheet" href="css/game.css">
+  <link rel="canonical" href="https://rubix-labs-hq.github.io/rent-ruckus/play/">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="Rent Ruckus">
+  <meta property="og:url" content="https://rubix-labs-hq.github.io/rent-ruckus/play/">
+  <meta property="og:image" content="https://rubix-labs-hq.github.io/rent-ruckus/img/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The hero faces Baron Brick in the village">
+  <meta name="twitter:title" content="Play Rent Ruckus free in your browser">
+  <meta name="twitter:description" content="One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.">
+  <meta name="twitter:image" content="https://rubix-labs-hq.github.io/rent-ruckus/img/share.jpg">
+  <meta name="twitter:image:alt" content="The hero faces Baron Brick in the village">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": "https://rubix-labs-hq.github.io/rent-ruckus/play/#page",
+    "name": "Play Rent Ruckus free in your browser",
+    "url": "https://rubix-labs-hq.github.io/rent-ruckus/play/",
+    "description": "One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.",
+    "image": "https://rubix-labs-hq.github.io/rent-ruckus/img/share.jpg",
+    "inLanguage": "en",
+    "isPartOf": {
+      "@type": "WebSite",
+      "@id": "https://rubix-labs-hq.github.io/rent-ruckus/#website",
+      "name": "Rent Ruckus",
+      "url": "https://rubix-labs-hq.github.io/rent-ruckus/"
+    },
+    "mainEntity": {
+      "@id": "https://rubix-labs-hq.github.io/rent-ruckus/#game"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "@id": "https://rubix-labs-hq.github.io/rent-ruckus/#org",
+      "name": "Rubix Labs",
+      "url": "https://rubix-labs-hq.github.io/rent-ruckus/",
+      "logo": "https://rubix-labs-hq.github.io/rent-ruckus/img/icon-512.png"
+    },
+    "breadcrumb": {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "Rent Ruckus",
+          "item": "https://rubix-labs-hq.github.io/rent-ruckus/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Play",
+          "item": "https://rubix-labs-hq.github.io/rent-ruckus/play/"
+        }
+      ]
+    }
+  }
+  </script>
   <link rel="manifest" href="manifest.webmanifest">
 </head>
 <body>
-  <div id="stage">
+  <main id="stage">
     <canvas id="view3d" aria-hidden="true" hidden></canvas>
-    <canvas id="view" width="1280" height="720"></canvas>
+    <canvas id="view" width="1280" height="720" aria-label="Rent Ruckus game arena">Rent Ruckus requires a browser with HTML5 Canvas support.</canvas>
     <ol id="toasts" aria-live="polite"></ol>
     <div id="hud">
       <div class="top">
         <div class="sticker vitals">
-          <div class="row"><span class="pico heart heart-ico" data-icon="ui-heart" data-size="18" aria-hidden="true"></span><span id="hp" class="num">100</span><span class="slash">/</span><span id="hpmax" class="num">100</span><span id="tierchip" class="chip tierchip" hidden></span><span id="oneup" class="chip" hidden><span class="chip-long">Spare life</span><span class="chip-short" aria-hidden="true">1UP</span></span></div>
+          <div class="row"><span class="pico heart heart-ico" data-icon="ui-heart" data-size="18" aria-hidden="true"></span><span class="sr-only">Health </span><span id="hp" class="num">100</span><span class="slash">/</span><span id="hpmax" class="num">100</span><span id="tierchip" class="chip tierchip" hidden></span><span id="oneup" class="chip" hidden><span class="chip-long">Spare life</span><span class="chip-short" aria-hidden="true">1UP</span></span></div>
           <div class="hpstack">
             <div class="barline hpbar" aria-hidden="true"><span id="hpghost"></span><span id="hpfill"></span></div>
-            <div class="barline shield" id="shieldrow" hidden><span id="shieldfill"></span></div>
+            <div class="barline shield" id="shieldrow" role="progressbar" aria-label="Shield" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span id="shieldfill"></span></div>
           </div>
-          <div class="xp"><span id="lv" class="num">1</span><span class="barline xpbar"><span id="xpfill"></span></span><span id="daychip" class="daychip" data-night="0" aria-hidden="true"></span><span id="clock" class="num">0:00</span></div>
+          <div class="xp"><span class="sr-only">Level </span><span id="lv" class="num">1</span><span class="barline xpbar" id="xpbar" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="xpfill"></span></span><span id="daychip" class="daychip" data-night="0" aria-hidden="true"></span><span id="clock" class="num">0:00</span></div>
         </div>
         <div class="boss" id="boss" hidden>
           <div id="bosstitle" class="bosstitle"></div>
           <div id="bossname">Boss</div>
-          <div class="barline bossbar"><span id="bossghost"></span><span id="bossfill"></span><em id="bossmarks" aria-hidden="true"></em></div>
+          <div class="barline bossbar" id="bossbar" role="progressbar" aria-label="Boss health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="bossghost"></span><span id="bossfill"></span><em id="bossmarks" aria-hidden="true"></em></div>
         </div>
         <div class="sticker purse">
           <div class="stat" title="Bells: spend them at the merchant or pay the note"><span class="pico" data-icon="ui-bell" data-size="18" aria-hidden="true"></span><span class="plabel">Bells</span> <b id="bells" class="num">0</b></div>
@@ -46,48 +104,48 @@
         </div>
         <div class="callouts">
           <p id="banner" aria-live="polite"></p>
-          <p id="channel" hidden>The fire is catching.</p>
+          <p id="channel" role="status" aria-live="polite" aria-atomic="true"></p>
           <div class="log">
-            <p id="hint"></p>
+            <p id="hint" aria-live="polite" aria-atomic="true"></p>
             <ol id="feed"></ol>
           </div>
         </div>
       </div>
       <p id="combo" hidden><span id="combotext"></span><i id="combobar" aria-hidden="true"></i></p>
       <div class="abilities" id="bar">
-        <button type="button" class="ability" data-act="bonk"><span class="aicon" data-icon="act-bonk"></span><b class="alabel">Bonk</b><span class="key">click</span><i></i></button>
-        <button type="button" class="ability" data-act="dash"><span class="aicon" data-icon="act-dash"></span><b class="alabel">Dash</b><span class="key">space</span><i></i></button>
-        <button type="button" class="ability" data-act="flask"><span class="aicon" data-icon="act-flask"></span><b class="alabel">Flask 3</b><span class="key">E</span><i></i><span class="pips" aria-hidden="true"></span></button>
-        <button type="button" class="ability" data-act="wall"><span class="aicon" data-icon="act-wall"></span><b class="alabel">Wall 2</b><span class="key">Q</span><i></i><span class="pips" aria-hidden="true"></span></button>
-        <button type="button" class="ability" data-act="box"><span class="aicon" data-icon="act-box"></span><b class="alabel">Box</b><span class="key">F</span><i></i></button>
-        <button type="button" class="ability" data-act="honk"><span class="aicon" data-icon="act-honk"></span><b class="alabel">Honk</b><span class="key">R</span><i></i></button>
-        <button type="button" class="ability" data-act="kart"><span class="aicon" data-icon="act-kart"></span><b class="alabel">Kart</b><span class="key">shift</span><i></i></button>
-        <button type="button" class="ability" data-act="limit"><span class="aicon" data-icon="act-limit"></span><b class="alabel">Limit</b><span class="key">C</span><i></i></button>
+        <button type="button" class="ability" data-act="bonk"><span class="aicon" data-icon="act-bonk" aria-hidden="true"></span><b class="alabel">Bonk</b><span class="key">click</span><i aria-hidden="true"></i></button>
+        <button type="button" class="ability" data-act="dash"><span class="aicon" data-icon="act-dash" aria-hidden="true"></span><b class="alabel">Dash</b><span class="key">space</span><i aria-hidden="true"></i></button>
+        <button type="button" class="ability" data-act="flask"><span class="aicon" data-icon="act-flask" aria-hidden="true"></span><b class="alabel">Flask 3</b><span class="key">E</span><i aria-hidden="true"></i><span class="pips" aria-hidden="true"></span></button>
+        <button type="button" class="ability" data-act="wall"><span class="aicon" data-icon="act-wall" aria-hidden="true"></span><b class="alabel">Wall 2</b><span class="key">Q</span><i aria-hidden="true"></i><span class="pips" aria-hidden="true"></span></button>
+        <button type="button" class="ability" data-act="box"><span class="aicon" data-icon="act-box" aria-hidden="true"></span><b class="alabel">Box</b><span class="key">F</span><i aria-hidden="true"></i></button>
+        <button type="button" class="ability" data-act="honk"><span class="aicon" data-icon="act-honk" aria-hidden="true"></span><b class="alabel">Honk</b><span class="key">R</span><i aria-hidden="true"></i></button>
+        <button type="button" class="ability" data-act="kart"><span class="aicon" data-icon="act-kart" aria-hidden="true"></span><b class="alabel">Kart</b><span class="key">shift</span><i aria-hidden="true"></i></button>
+        <button type="button" class="ability" data-act="limit"><span class="aicon" data-icon="act-limit" aria-hidden="true"></span><b class="alabel">Limit</b><span class="key">C</span><i aria-hidden="true"></i></button>
       </div>
     </div>
     <div id="stick" aria-hidden="true"><span></span><b>MOVE</b></div>
     <div id="modal" class="modal" data-open="title">
       <div class="card titlecard" id="title">
         <p class="kicker">A roguelite about property</p>
-        <h1>RENT<br>RUCKUS</h1>
+        <h1>RENT <br>RUCKUS</h1>
         <p class="lede">One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.</p>
         <div class="heroes" id="heroes" role="radiogroup" aria-label="Pick a hero"></div>
-        <p class="perk" id="perk"></p>
+        <p class="perk" id="perk" aria-live="polite" aria-atomic="true"></p>
         <div class="tiers" id="tiers" role="radiogroup" aria-label="Lease terms"></div>
         <button type="button" id="daily" class="daily">
           <span class="dtag">Daily</span>
           <span class="dbody"><strong id="dailyname"></strong> <span id="dailyblurb"></span></span>
           <span class="dmeta num" id="dailymeta"></span>
         </button>
+        <p class="help" id="best"></p>
         <div class="buttons">
           <button type="button" id="drop">Drop in</button>
-          <button type="button" id="openworkshop" class="quiet small">Workshop <span class="count num" id="receiptcount">0</span></button>
-          <button type="button" id="opencodex" class="quiet small">Collection <span class="count num" id="trophycount">0/0</span></button>
+          <button type="button" id="openworkshop" class="quiet small">Workshop <span class="count num" id="receiptcount">0</span><span class="sr-only" id="receiptlabel"> receipts</span></button>
+          <button type="button" id="opencodex" class="quiet small">Collection <span class="count num" id="trophycount">0/0</span><span class="sr-only"> trophies</span></button>
           <button type="button" id="openlease" class="quiet small leasebtn" hidden>Full Lease</button>
-          <button type="button" id="openhelp" class="quiet small" aria-label="How to play">Help</button>
+          <button type="button" id="openhelp" class="quiet small">Help</button>
           <button type="button" id="titlemute" class="quiet small">Sound on</button>
         </div>
-        <p class="help" id="best"></p>
       </div>
       <div class="card widecard" id="workshop" role="dialog" aria-modal="true" aria-labelledby="workshop-h" hidden>
         <h2 id="workshop-h">Workshop</h2>
@@ -99,12 +157,12 @@
       </div>
       <div class="card widecard" id="codex" role="dialog" aria-modal="true" aria-labelledby="codex-h" hidden>
         <h2 id="codex-h">Collection</h2>
-        <div class="tabs" id="codextabs" role="tablist">
-          <button type="button" role="tab" data-tab="trophies">Trophies</button>
-          <button type="button" role="tab" data-tab="toys">Toys</button>
-          <button type="button" role="tab" data-tab="foes">Residents</button>
+        <div class="tabs" id="codextabs" role="tablist" aria-label="Collection sections">
+          <button type="button" id="tab-trophies" role="tab" aria-selected="true" aria-controls="codexbody" data-tab="trophies">Trophies</button>
+          <button type="button" id="tab-toys" role="tab" aria-selected="false" aria-controls="codexbody" data-tab="toys" tabindex="-1">Toys</button>
+          <button type="button" id="tab-foes" role="tab" aria-selected="false" aria-controls="codexbody" data-tab="foes" tabindex="-1">Residents</button>
         </div>
-        <div id="codexbody" class="codexbody" tabindex="0" role="group" aria-label="Codex entries"></div>
+        <div id="codexbody" class="codexbody" tabindex="0" role="tabpanel" aria-labelledby="tab-trophies"></div>
         <div class="buttons">
           <button type="button" id="closecodex">Back</button>
         </div>
@@ -116,7 +174,7 @@
           <li><b>Gutter Goblin</b> inhales weak toys and shrugs off lava.</li>
           <li><b>Overtime Intern</b> finishes weak toys with a bonk and keeps a shield.</li>
           <li><b>Rent hike</b> and <b>Final demand</b>, the harder leases that pay more receipts, once you earn them.</li>
-          <li>Every run, boss, trophy and workshop fixture stays free either way.</li>
+          <li>Every run, boss, standard trophy and workshop fixture stays free either way.</li>
         </ul>
         <p class="leaseprice num" id="leaseprice"></p>
         <p class="help" id="leasestatus" aria-live="polite"></p>
@@ -133,9 +191,9 @@
             <div class="help-group" data-help="keys">
               <h3>Keyboard and mouse</h3>
               <dl class="keys">
-                <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
+                <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>or</span> <kbd>Arrows</kbd></dt><dd>Move</dd></div>
                 <div><dt><kbd>Mouse</kbd></dt><dd>Aim</dd></div>
-                <div><dt><kbd>Click</kbd></dt><dd>Bonk</dd></div>
+                <div><dt><kbd>Click</kbd> <span>or</span> <kbd>J</kbd></dt><dd>Bonk</dd></div>
                 <div><dt><kbd>Space</kbd></dt><dd>Dash</dd></div>
                 <div><dt><kbd>E</kbd></dt><dd>Drink the flask</dd></div>
                 <div><dt><kbd>Q</kbd> <span>or</span> <kbd>X</kbd></dt><dd>Drop a wall</dd></div>
@@ -143,7 +201,7 @@
                 <div><dt><kbd>R</kbd></dt><dd>Send the goose</dd></div>
                 <div><dt><kbd>Shift</kbd></dt><dd>Steal the kart</dd></div>
                 <div><dt><kbd>C</kbd></dt><dd>Spend a full limit</dd></div>
-                <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+                <div><dt><kbd>Esc</kbd> <span>or</span> <kbd>P</kbd></dt><dd>Pause</dd></div>
                 <div><dt><kbd>Arrows</kbd> <kbd>Enter</kbd></dt><dd>Menus</dd></div>
               </dl>
             </div>
@@ -171,6 +229,7 @@
                 <div><dt><kbd>RB</kbd></dt><dd>Hide in a box</dd></div>
                 <div><dt><kbd>LT</kbd></dt><dd>Spend a full limit</dd></div>
                 <div><dt><kbd>Start</kbd></dt><dd>Pause</dd></div>
+                <div><dt><kbd>D-pad</kbd> <kbd>A</kbd> <kbd>B</kbd></dt><dd>Menus</dd></div>
               </dl>
             </div>
           </div>
@@ -208,14 +267,14 @@
         <p id="earned" class="earned"></p>
         <div class="buttons">
           <button type="button" id="retry">Sign a new lease</button>
-          <button type="button" id="deadworkshop" class="quiet">Workshop <span class="count num" id="deadreceiptcount">0</span></button>
+          <button type="button" id="deadworkshop" class="quiet">Workshop <span class="count num" id="deadreceiptcount">0</span><span class="sr-only" id="deadreceiptlabel"> receipts</span></button>
           <button type="button" id="totitle" class="quiet">Change hero</button>
         </div>
       </div>
       <div class="card pausecard" id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-h" hidden>
         <h2 id="pause-h">Paused</h2>
         <p id="pausesub">The toys are waiting. So is the note.</p>
-        <ul id="pausebuild" class="build pausebuild" hidden></ul>
+        <ul id="pausebuild" class="build pausebuild" tabindex="0" aria-label="Current build" hidden></ul>
         <div class="settings">
           <label>Music <input type="range" id="vol-music" min="0" max="100" step="5"></label>
           <label>Effects <input type="range" id="vol-sfx" min="0" max="100" step="5"></label>
@@ -253,7 +312,19 @@
       </div>
     </div>
     <div id="test-out" hidden></div>
-  </div>
+    <noscript>
+      <div class="card noscript-card">
+        <p class="kicker">JavaScript required</p>
+        <h1>RENT <br>RUCKUS</h1>
+        <p class="lede">Enable JavaScript to play Rent Ruckus in your browser.</p>
+        <p>Rent Ruckus runs locally in your browser with JavaScript and HTML5 Canvas, with no account or external scripts.</p>
+        <div class="buttons">
+          <a class="button" href="../">Back to Rent Ruckus</a>
+          <a class="button quiet" href="../support/">Support</a>
+        </div>
+      </div>
+    </noscript>
+  </main>
   <script src="js/vendor/three.bundle.js"></script>
   <script src="js/models3d.js"></script>
   <script src="js/sim.js"></script>

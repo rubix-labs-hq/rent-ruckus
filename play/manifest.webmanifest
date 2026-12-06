@@ -1,10 +1,20 @@
 {
+  "id": "./",
   "name": "Rent Ruckus",
   "short_name": "Rent Ruckus",
   "description": "One island, every resident out for blood. A boiler worker with a crowbar against a landlord with a storm.",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": [
+    "games"
+  ],
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
   "background_color": "#1c1220",
   "theme_color": "#1c1220",
   "icons": [
@@ -13,6 +23,41 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    },
+    {
+      "src": "../img/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "../img/boss.jpg",
+      "sizes": "1200x750",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Baron Brick fights the hero in the village"
+    },
+    {
+      "src": "../img/marsh.jpg",
+      "sizes": "1200x750",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "The Sump Pump boss in the reed marsh"
+    },
+    {
+      "src": "../img/cine.jpg",
+      "sizes": "1200x750",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "The marsh boss wakes at the edge of the storm"
     }
   ]
 }

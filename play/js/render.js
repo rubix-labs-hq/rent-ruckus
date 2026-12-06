@@ -2560,6 +2560,7 @@
   let mapBox = null;
   let miniBase = null;
   function setMapBox(box) { mapBox = box; }
+  function getMapBox() { return mapBox; }
 
   function ensureMiniBase() {
     if (miniBase) return miniBase;
@@ -2842,6 +2843,6 @@
 
   root.BonkRender = {
     draw: draw, cameraFor: cameraFor, drawHeroIcon: drawHeroIcon, drawEnemyIcon: drawEnemyIcon,
-    configure: configure, setMapBox: setMapBox, drawHud: drawHud,
+    configure: configure, setMapBox: setMapBox, getMapBox: getMapBox, drawHud: drawHud,
   };
 })(typeof self !== 'undefined' ? self : this);

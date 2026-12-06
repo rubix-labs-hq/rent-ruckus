@@ -17,12 +17,12 @@
   const el = {};
   ['stage', 'hud', 'modal', 'title', 'dead', 'pause', 'level', 'cards', 'banner', 'hint', 'feed', 'combo',
     'combotext', 'combobar', 'channel', 'hp', 'hpmax', 'hpfill', 'hpghost', 'shieldrow', 'shieldfill', 'lv',
-    'xpfill', 'clock', 'bells', 'note', 'stars', 'boss', 'bossname', 'bossfill', 'bossghost', 'epitaph',
+    'xpbar', 'xpfill', 'clock', 'bells', 'note', 'stars', 'boss', 'bossname', 'bossbar', 'bossfill', 'bossghost', 'epitaph',
     'stats', 'best', 'mute', 'titlemute', 'oneup', 'heroes', 'perk', 'trophycount', 'deadtitle', 'newbest',
     'build', 'shop', 'shopbells', 'wares', 'victory', 'winstats', 'reroll', 'toasts', 'drop', 'retry',
-    'resume', 'leave', 'keepgoing', 'workshop', 'codex', 'help', 'deeds', 'receipts', 'receiptcount', 'tiers',
+    'resume', 'leave', 'keepgoing', 'workshop', 'codex', 'help', 'deeds', 'receipts', 'receiptcount', 'receiptlabel', 'tiers',
     'codexbody', 'codextabs', 'dmglist', 'earned', 'bosstitle', 'bossmarks', 'daychip', 'tierchip', 'lease', 'openlease', 'leasebuy', 'leaserestore', 'leasestatus', 'leaseprice',
-    'pausesub', 'pausebuild', 'deadworkshop', 'deadreceiptcount', 'daily', 'dailyname', 'dailyblurb', 'dailymeta'].forEach(function (id) {
+    'pausesub', 'pausebuild', 'deadworkshop', 'deadreceiptcount', 'deadreceiptlabel', 'daily', 'dailyname', 'dailyblurb', 'dailymeta'].forEach(function (id) {
     el[id] = document.getElementById(id);
   });
   el.test = document.getElementById('test-out');
@@ -53,6 +53,7 @@
 
   const PHASE_MARKS = { boss1: [0.5], boss2: [0.45], boss3: [0.66, 0.33], sump: [0.5] };
   let panel = '';
+  let panelReturn = null;
   let codexTab = 'trophies';
 
   const TOUCH_HINTS = [
@@ -78,13 +79,19 @@
   let run = null;
   let muted = false;
   let settings = loadSettings();
-  let meta = loadMeta();
+  const metaStore = createMetaStore();
+  const meta = metaStore.meta;
   let cardToken = '';
   let shopToken = '';
   let deathShown = false;
-  let banked = false;
+  let runBank = Sim.createRunBank();
   let winShown = false;
+  let pauseShown = false;
+  let pauseOpener = null;
   let reviewRunCounted = false;
+  // A daily-lease link that came in while a Full Lease purchase was in flight. The shell
+  // has already handed it over, so it waits here until the purchase settles.
+  let deferredLink = '';
   let view = { w: 800, h: 600, dpr: 1 };
   let stickId = null;
   let stick = null;
@@ -95,6 +102,13 @@
   let aimPointerId = null;
   let padActive = false;
   let padConnected = false;
+  // Where the pad's sticks sat when another device took over (see Sim.padStirred),
+  // the sticks as last read, and whether a stick or button is held right now.
+  let padRest = null;
+  let padIndex = -1;
+  let padSwapped = false;
+  let padAxes = [0, 0, 0, 0];
+  let padBusy = false;
   let padPrev = [];
   let padStickDir = '';
   let padStickRepeat = 0;
@@ -126,8 +140,16 @@
     postNative({ type: 'haptic', style: style });
   }
 
+  // Switching devices keeps what the others hold: a key or a thumb on the move stick
+  // still has its keyup or pointerup to come, and blur or backgrounding release the
+  // rest. Leaving the pad parks it, so it waits for a fresh press or a real stick move.
   function setInput(mode) {
-    if (mode !== inputMode) releaseAll();
+    if (mode !== inputMode && inputMode === 'pad') {
+      held.PadA = false;
+      padRest = padConnected ? padAxes.slice() : null;
+      if (run) run.haveAim = false;
+    }
+    if (mode === 'pad') padRest = null;
     inputMode = mode;
     document.body.dataset.input = mode;
     padActive = mode === 'pad';
@@ -135,20 +157,23 @@
 
   function loadJSON(key) {
     try {
-      return JSON.parse(localStorage.getItem(key) || 'null', function (k, value) {
-        if (value && typeof value === 'object' && !Array.isArray(value)) {
-          // Read old local builds without losing their upgrade summary.
-          ['tetris:furniture', 'sonic:friction', 'katamari:scrap'].forEach(function (pair) {
-            const ids = pair.split(':');
-            if (Object.prototype.hasOwnProperty.call(value, ids[0])) {
-              value[ids[1]] = value[ids[0]];
-              delete value[ids[0]];
-            }
-          });
-        }
-        return value;
-      });
+      return parseSave(localStorage.getItem(key) || 'null');
     } catch (e) { return null; }
+  }
+  function parseSave(text) {
+    return JSON.parse(text, function (k, value) {
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        // Read old local builds without losing their upgrade summary.
+        ['tetris:furniture', 'sonic:friction', 'katamari:scrap'].forEach(function (pair) {
+          const ids = pair.split(':');
+          if (Object.prototype.hasOwnProperty.call(value, ids[0])) {
+            value[ids[1]] = value[ids[0]];
+            delete value[ids[0]];
+          }
+        });
+      }
+      return value;
+    });
   }
   function saveJSON(key, value) {
     const text = JSON.stringify(value);
@@ -184,17 +209,29 @@
     };
   }
 
-  function loadMeta() {
-    const m = loadJSON('bonk-meta-v1') || {};
-    const bag = function (v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
-    return {
-      ach: bag(m.ach), hero: m.hero || 'plumber', runs: m.runs | 0,
-      deeds: bag(m.deeds), receipts: Math.max(0, m.receipts | 0), tier: m.tier | 0,
-      seen: bag(m.seen), kills: bag(m.kills),
-    };
+  // Career saves re-read storage before each change, so another open tab's trophies,
+  // receipts and deeds are kept rather than overwritten by this tab's older copy.
+  function createMetaStore() {
+    return Sim.createMetaStore({
+      read: function () { return localStorage.getItem('bonk-meta-v1'); },
+      write: function (text) {
+        let ok = true;
+        try { localStorage.setItem('bonk-meta-v1', text); } catch (e) { ok = false; }
+        postNative({ type: 'save', key: 'bonk-meta-v1', value: text });
+        return ok;
+      },
+      parse: parseSave,
+    });
   }
 
-  function saveMeta() { saveJSON('bonk-meta-v1', meta); }
+  function updateMeta(change) { return metaStore.update(change); }
+
+  // Another tab saved its career: pick up its trophies and receipts on the menus.
+  window.addEventListener('storage', function (e) {
+    if (e.key !== 'bonk-meta-v1') return;
+    metaStore.refresh();
+    menuCounts();
+  });
 
   function tierUnlocked(i) {
     const t = Sim.TIERS[i];
@@ -242,19 +279,13 @@
     };
   }
 
-  function dayBefore(key) {
-    const parts = key.split('-').map(Number);
-    const d = new Date(parts[0], parts[1] - 1, parts[2] - 1);
-    return Sim.dailyFor(d).key;
-  }
-
   // The daily as of `key` (default today): its best, tries and live streak.
   function dailyView(key) {
     const today = Sim.dailyFor(new Date());
     const day = key || today.key;
     const save = loadDaily();
     const fresh = save.key === day;
-    const alive = save.last === today.key || save.last === dayBefore(today.key);
+    const alive = save.last === today.key || save.last === Sim.dayBefore(today.key);
     return {
       today: today,
       best: fresh ? save.best : null,
@@ -263,26 +294,12 @@
     };
   }
 
-  function beats(a, b) {
-    return !b || a.dinners > b.dinners || (a.dinners === b.dinners && a.time > b.time);
-  }
-
-  // Record a finished daily run against the day it started, so a run that
-  // crosses midnight still counts. Returns true for a new best that day.
+  // Record a finished daily run against the day it started. Returns true for a new best that day.
   function recordDaily(score) {
     const day = run.daily;
     if (!day) return false;
     const save = loadDaily();
-    // A newer day already has results: keep them.
-    if (save.key && save.key > day) return false;
-    if (save.key !== day) { save.key = day; save.best = null; save.tries = 0; }
-    if (save.last !== day) {
-      save.streak = save.last === dayBefore(day) ? save.streak + 1 : 1;
-      save.last = day;
-    }
-    save.tries += 1;
-    const beat = beats(score, save.best);
-    if (beat) save.best = score;
+    const beat = Sim.recordDaily(save, day, Sim.dailyFor(new Date()).key, score);
     saveJSON('bonk-daily-v1', save);
     return beat;
   }
@@ -316,12 +333,16 @@
       noNumbers: !settings.numbers,
     });
     deathShown = false;
-    banked = false;
+    deferredLink = '';
+    runBank = Sim.createRunBank();
     winShown = false;
+    pauseShown = false;
+    pauseOpener = null;
     reviewRunCounted = false;
     cardToken = '';
     shopToken = '';
     panel = '';
+    panelReturn = null;
     simAcc = 0;
     lastCombo = 0;
     lastHpFrac = -1;
@@ -356,12 +377,23 @@
     return null;
   }
 
+  function setPerk(text) {
+    if (el.perk && el.perk.textContent !== text) el.perk.textContent = text;
+  }
+
   function showHeroPerk(hero, open) {
     if (open) {
-      el.perk.textContent = hero.name + '. ' + hero.perk;
+      setPerk(hero.name + '. ' + hero.perk);
     } else {
-      el.perk.textContent = (paidLocked(hero.id) ? hero.name + '. ' : 'Locked hero. ') + heroLockText(hero);
+      setPerk((paidLocked(hero.id) ? hero.name + '. ' : 'Locked hero. ') + heroLockText(hero));
     }
+  }
+
+  function syncRadioTabIndex(btn) {
+    const group = btn && btn.closest('[role="radiogroup"]');
+    if (!group) return;
+    const radios = group.querySelectorAll('[role="radio"]');
+    for (let i = 0; i < radios.length; i++) radios[i].tabIndex = radios[i] === btn ? 0 : -1;
   }
 
   function buildHeroes(focusId) {
@@ -375,6 +407,7 @@
       btn.className = 'hero';
       btn.setAttribute('role', 'radio');
       btn.setAttribute('aria-checked', hero.id === chosen ? 'true' : 'false');
+      btn.tabIndex = hero.id === chosen ? 0 : -1;
       if (!open && !paidLocked(hero.id)) btn.setAttribute('aria-disabled', 'true');
       btn.dataset.hero = hero.id;
       const ic = document.createElement('canvas');
@@ -388,17 +421,16 @@
       sub.textContent = open ? hero.blurb : heroLockText(hero);
       if (paidLocked(hero.id)) btn.dataset.paid = '1';
       btn.append(ic, name, sub);
-      btn.addEventListener('focus', function () { showHeroPerk(hero, open); });
+      btn.addEventListener('focus', function () { syncRadioTabIndex(btn); showHeroPerk(hero, open); });
       btn.addEventListener('click', function () {
         audio.resume();
         if (!open) {
           showHeroPerk(hero, false);
-          if (paidLocked(hero.id) && nativeApp) { openPanel('lease'); return; }
+          if (paidLocked(hero.id) && nativeApp) { openPanel('lease', { hero: hero.id }); return; }
           audio.play('nope');
           return;
         }
-        meta.hero = hero.id;
-        saveMeta();
+        updateMeta(function (m) { m.hero = hero.id; });
         run.hero = hero.id;
         audio.play('pick');
         buildHeroes(hero.id);
@@ -408,6 +440,14 @@
     }
     const hero = Sim.heroOf(chosen);
     showHeroPerk(hero, true);
+  }
+
+  function showTierPerk(t, open) {
+    if (open) {
+      setPerk(t.name + '. ' + t.blurb);
+    } else {
+      setPerk(t.name + ' (Locked). ' + tierLockText(t));
+    }
   }
 
   function buildTiers(focusIdx) {
@@ -421,6 +461,7 @@
       btn.className = 'tier';
       btn.setAttribute('role', 'radio');
       btn.setAttribute('aria-checked', i === chosen ? 'true' : 'false');
+      btn.tabIndex = i === chosen ? 0 : -1;
       if (!open && !paidLocked(t.id)) btn.setAttribute('aria-disabled', 'true');
       btn.dataset.tier = String(i);
       const name = document.createElement('strong');
@@ -429,22 +470,20 @@
       sub.textContent = open ? t.blurb : 'Locked. ' + tierLockText(t);
       if (paidLocked(t.id)) btn.dataset.paid = '1';
       btn.append(name, sub);
-      btn.addEventListener('focus', function () {
-        if (!open) el.perk.textContent = t.name + ' (Locked). ' + tierLockText(t);
-      });
+      btn.addEventListener('focus', function () { syncRadioTabIndex(btn); showTierPerk(t, open); });
       btn.addEventListener('click', function () {
         audio.resume();
         if (!open) {
-          el.perk.textContent = t.name + ' (Locked). ' + tierLockText(t);
-          if (paidLocked(t.id) && nativeApp) { openPanel('lease'); return; }
+          showTierPerk(t, false);
+          if (paidLocked(t.id) && nativeApp) { openPanel('lease', { tier: String(i) }); return; }
           audio.play('nope');
           return;
         }
-        meta.tier = i;
-        saveMeta();
+        updateMeta(function (m) { m.tier = i; });
         run.tier = i;
         audio.play(i ? 'tier' : 'pick');
         buildTiers(i);
+        showTierPerk(t, true);
       });
       el.tiers.appendChild(btn);
       if (focusIdx === i) btn.focus();
@@ -462,6 +501,9 @@
     el.receiptcount.textContent = String(meta.receipts);
     el.receipts.textContent = String(meta.receipts);
     if (el.deadreceiptcount) el.deadreceiptcount.textContent = String(meta.receipts);
+    const receiptUnit = meta.receipts === 1 ? ' receipt' : ' receipts';
+    if (el.receiptlabel) el.receiptlabel.textContent = receiptUnit;
+    if (el.deadreceiptlabel) el.deadreceiptlabel.textContent = receiptUnit;
   }
 
   function deedRank(id) {
@@ -482,12 +524,14 @@
       btn.dataset.deed = d.id;
       btn.dataset.max = maxed ? '1' : '0';
       btn.dataset.afford = maxed || meta.receipts >= cost ? '1' : '0';
+      if (maxed || meta.receipts < cost) btn.setAttribute('aria-disabled', 'true');
       const name = document.createElement('strong');
       name.textContent = d.name;
       const desc = document.createElement('span');
       desc.textContent = d.desc;
       const pips = document.createElement('span');
       pips.className = 'pips';
+      pips.setAttribute('aria-hidden', 'true');
       for (let n = 0; n < d.costs.length; n++) {
         const pip = document.createElement('i');
         pip.dataset.on = n < rank ? '1' : '0';
@@ -497,17 +541,18 @@
       price.textContent = maxed ? 'Fitted' : cost + (cost === 1 ? ' receipt' : ' receipts');
       pips.appendChild(price);
       btn.append(icon(d.icon, 48), name, desc, pips);
-      btn.setAttribute('aria-label', d.name + '. ' + d.desc + ' ' + (maxed ? 'Fitted.' : 'Rank ' + rank + ' of ' + d.costs.length + '. Costs ' + cost + ' receipts.'));
+      btn.setAttribute('aria-label', d.name + '. ' + d.desc + ' ' + (maxed ? 'Fitted.' : 'Rank ' + rank + ' of ' + d.costs.length + '. Costs ' + cost + (cost === 1 ? ' receipt.' : ' receipts.')));
       btn.addEventListener('click', function () {
         audio.resume();
-        if (maxed || meta.receipts < cost) {
+        // Price the deed against the latest save. If another tab changed its rank,
+        // refuse and redraw rather than charge a price the button did not show.
+        const bought = updateMeta(function (m) { return Sim.buyDeed(m, d, rank); });
+        run.perks = meta.deeds;
+        if (!bought) {
           audio.play('nope');
+          buildWorkshop(d.id);
           return;
         }
-        meta.receipts -= cost;
-        meta.deeds[d.id] = rank + 1;
-        saveMeta();
-        run.perks = meta.deeds;
         audio.play('deed');
         buildWorkshop(d.id);
       });
@@ -538,7 +583,12 @@
 
   function buildCodex() {
     const tabs = el.codextabs.querySelectorAll('button');
-    for (let i = 0; i < tabs.length; i++) tabs[i].setAttribute('aria-selected', tabs[i].dataset.tab === codexTab ? 'true' : 'false');
+    for (let i = 0; i < tabs.length; i++) {
+      const active = tabs[i].dataset.tab === codexTab;
+      tabs[i].setAttribute('aria-selected', active ? 'true' : 'false');
+      tabs[i].tabIndex = active ? 0 : -1;
+    }
+    el.codexbody.setAttribute('aria-labelledby', 'tab-' + codexTab);
     const list = document.createElement('ul');
     list.className = 'codexgrid';
     if (codexTab === 'trophies') {
@@ -573,29 +623,53 @@
     el.codexbody.scrollTop = 0;
   }
 
-  function openPanel(name) {
+  function openPanel(name, returnTo) {
     if (run.mode !== 'title') return;
     audio.resume();
     audio.play('ui');
+    if (returnTo) {
+      panelReturn = returnTo;
+    } else {
+      const ae = document.activeElement;
+      if (ae && el.title && el.title.contains(ae)) {
+        if (ae.dataset && ae.dataset.hero) panelReturn = { hero: ae.dataset.hero };
+        else if (ae.dataset && ae.dataset.tier) panelReturn = { tier: ae.dataset.tier };
+        else if (ae.id) panelReturn = { id: ae.id };
+        else panelReturn = { id: 'open' + name };
+      } else {
+        panelReturn = { id: 'open' + name };
+      }
+    }
     panel = name;
     if (name === 'workshop') buildWorkshop();
     if (name === 'codex') buildCodex();
     if (name === 'lease') { buildLease(); postNative({ type: 'store', action: 'refresh' }); }
     sync();
+    const card = el[name];
+    if (card) card.scrollTop = 0;
     const back = document.getElementById('close' + name);
-    if (back) back.focus();
+    if (back) safeFocus(back, { preventScroll: true });
   }
 
   function closePanel() {
     if (!panel) return;
     const from = panel;
+    // Walking away from the purchase also walks away from a link waiting on it.
+    if (from === 'lease') deferredLink = '';
+    const ret = panelReturn;
     panel = '';
+    panelReturn = null;
     audio.play('uiback');
     buildTiers();
     menuCounts();
     sync();
-    const opener = document.getElementById('open' + from);
-    if (opener) opener.focus();
+    let opener = null;
+    if (ret && ret.hero) opener = el.heroes.querySelector('[data-hero="' + ret.hero + '"]');
+    else if (ret && ret.tier) opener = el.tiers.querySelector('[data-tier="' + ret.tier + '"]');
+    else if (ret && ret.id) opener = document.getElementById(ret.id);
+    else opener = document.getElementById('open' + from);
+    if (opener && !opener.hidden && !opener.disabled) opener.focus();
+    else safeFocus(el.drop);
   }
 
   function buildLease() {
@@ -633,12 +707,14 @@
       buildHeroes();
       buildTiers();
     }
+    if (deferredLink && !store.busy) handleDeepLink(deferredLink);
   });
   window.addEventListener('rr-background', function () {
     releaseAll();
     simAcc = 0;
     audio.suspend();
     if (run && !demo) Sim.setPaused(run, true);
+    bankSoFar();
   });
   window.addEventListener('rr-foreground', function () {
     if (!muted) audio.resume();
@@ -666,10 +742,12 @@
 
   function drainTrophies() {
     if (!run.unlocked.length) return;
+    metaStore.refresh();
+    const fresh = [];
     for (let i = 0; i < run.unlocked.length; i++) {
       const id = run.unlocked[i];
-      if (meta.ach[id]) continue;
-      meta.ach[id] = true;
+      if (meta.ach[id] || fresh.indexOf(id) >= 0) continue;
+      fresh.push(id);
       const a = achievementOf(id);
       if (a) {
         toast('Trophy', a.name, a.desc);
@@ -680,7 +758,7 @@
       }
     }
     run.unlocked.length = 0;
-    saveMeta();
+    if (fresh.length) updateMeta(function (m) { for (let i = 0; i < fresh.length; i++) m.ach[fresh[i]] = true; });
     menuCounts();
   }
 
@@ -700,10 +778,14 @@
     if (R3 && R3.configure) R3.configure({ lighting: settings.light });
     document.getElementById('opt-light').checked = settings.light;
     document.getElementById('opt-3d').checked = settings.world3d;
-    document.getElementById('opt-3d').disabled = !(R3 && R3.supported());
+    document.getElementById('opt-3d').disabled = gfx3dBroken || !(R3 && R3.supported());
     use3d();
-    document.getElementById('vol-music').value = String(settings.music);
-    document.getElementById('vol-sfx').value = String(settings.sfx);
+    const volMusic = document.getElementById('vol-music');
+    const volSfx = document.getElementById('vol-sfx');
+    volMusic.value = String(settings.music);
+    volMusic.setAttribute('aria-valuetext', settings.music + '%');
+    volSfx.value = String(settings.sfx);
+    volSfx.setAttribute('aria-valuetext', settings.sfx + '%');
     document.getElementById('opt-shake').checked = settings.shake;
     document.getElementById('opt-numbers').checked = settings.numbers;
   }
@@ -711,14 +793,18 @@
   // The 3D world draws under the 2D canvas, which then only carries the HUD.
   // ?renderer=2d, a missing WebGL2 or the settings toggle keep the flat renderer.
   let gfx3d = false;
+  let gfx3dBroken = false;
+  let gfx3dFails = 0;
+  const GFX3D_RETRIES = 30;
   function use3d() {
-    let want = settings.world3d && params.get('renderer') !== '2d' && !!R3 && R3.supported();
+    let want = !gfx3dBroken && settings.world3d && params.get('renderer') !== '2d' && !!R3 && R3.supported();
     if (want && !R3.ready() && !(R3.state && R3.state.lost)) {
       const q = params.get('quality');
       want = R3.init(canvas3d, { quality: q === 'low' || q === 'medium' || q === 'high' ? q : undefined });
       if (want && R3.onContextChange) {
         R3.onContextChange(function (lost) {
-          gfx3d = !lost && settings.world3d && params.get('renderer') !== '2d';
+          gfx3d = !lost && !gfx3dBroken && settings.world3d && params.get('renderer') !== '2d';
+          gfx3dFails = 0;
           document.body.dataset.gfx = gfx3d ? '3d' : '2d';
           canvas3d.hidden = !gfx3d;
         });
@@ -744,11 +830,11 @@
     saveJSON('bonk-mute', muted);
   }
 
-  function safeFocus(node) {
+  function safeFocus(node, opts) {
     if (!node || typeof node.focus !== 'function') return;
     const activated = !navigator.userActivation || navigator.userActivation.hasBeenActive;
     if (!activated && window.self !== window.top) return;
-    try { node.focus(); } catch (_) {}
+    try { node.focus(opts); } catch (_) {}
   }
 
   function boot() {
@@ -759,7 +845,10 @@
     applySettings();
     resize();
     if (demo) Sim.begin(run);
-    else safeFocus(el.drop);
+    else {
+      el.title.scrollTop = 0;
+      safeFocus(el.drop, { preventScroll: true });
+    }
     requestAnimationFrame(frame);
   }
 
@@ -844,38 +933,113 @@
     } catch (_) {
       return null;
     }
+    // Stay with the pad already in use while it is there; otherwise take the first one.
     let pad = null;
-    for (let i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
-    if (!pad) {
-      if (padConnected) {
-        padConnected = false;
-        held.PadA = false;
-        padPrev = [];
-        padStickDir = '';
-        if (padActive && run) run.haveAim = false;
-      }
-      return null;
+    for (let i = 0; i < pads.length; i++) {
+      const p = pads[i];
+      if (!p || !p.connected) continue;
+      if (!pad || p.index === padIndex) pad = p;
+      if (p.index === padIndex) break;
     }
-    padConnected = true;
+    if (padConnected && (!pad || pad.index !== padIndex)) padGone();
+    if (!pad) return null;
     const down = [];
     for (let i = 0; i < pad.buttons.length; i++) down[i] = pad.buttons[i].pressed || pad.buttons[i].value > 0.5;
+    if (!padConnected) {
+      padConnected = true;
+      padIndex = pad.index;
+      // A second pad taking over from one that went away starts parked: what it
+      // already holds does not count until it is pressed or moved.
+      if (padSwapped) {
+        padSwapped = false;
+        padPrev = down;
+        padRest = [0, 1, 2, 3].map(function (i) { return Number(pad.axes[i]) || 0; });
+      }
+    }
     const prev = padPrev;
     const pressed = function (i) { return !!down[i] && !prev[i]; };
-    const dead = function (v) { return Math.abs(v) < 0.2 ? 0 : v; };
+    const dead = function (v) { return Math.abs(v) < Sim.PAD_DEAD ? 0 : v; };
+    for (let i = 0; i < 4; i++) padAxes[i] = Number(pad.axes[i]) || 0;
     const out = {
-      lx: dead(pad.axes[0] || 0), ly: dead(pad.axes[1] || 0),
-      rx: dead(pad.axes[2] || 0), ry: dead(pad.axes[3] || 0),
+      lx: dead(padAxes[0]), ly: dead(padAxes[1]),
+      rx: dead(padAxes[2]), ry: dead(padAxes[3]),
       down: down, pressed: pressed,
     };
-    if (out.lx || out.ly || out.rx || out.ry || down.some(Boolean)) setInput('pad');
+    padBusy = !!(out.lx || out.ly || out.rx || out.ry || down.some(Boolean));
+    // Only a fresh press or a real stick move picks the pad up. A held button or a
+    // stick that sits off-centre (drift, or an axis that rests at -1) would otherwise
+    // take the controls from the keyboard, mouse and touch on every frame.
+    let fresh = Sim.padStirred(padAxes, padRest);
+    for (let i = 0; i < down.length && !fresh; i++) if (pressed(i)) fresh = true;
+    if (fresh) setInput('pad');
     padPrev = down;
     return out;
   }
 
+  // The pad in use went away (unplugged, out of battery, or another pad is left): stop
+  // the run rather than leave the hero standing in the fight, and bring back the other
+  // controls.
+  function padGone() {
+    padConnected = false;
+    padSwapped = true;
+    held.PadA = false;
+    padPrev = [];
+    padStickDir = '';
+    padBusy = false;
+    if (padActive) {
+      if (run && !demo && (run.mode === 'play' || run.mode === 'drop')) {
+        Sim.setPaused(run, true);
+        audio.play('pause');
+      }
+      setInput(coarse ? 'touch' : 'keys');
+    }
+    padRest = null;
+  }
+
   function modalButtons() {
     return Array.prototype.filter.call(el.modal.querySelectorAll('button, input, summary'), function (b) {
-      return !b.disabled && b.offsetParent !== null;
+      return !b.disabled && b.offsetParent !== null && b.tabIndex >= 0;
     });
+  }
+
+  function modalFocusables() {
+    const open = el.modal.dataset.open;
+    const root = open ? document.getElementById(open) : el.modal;
+    if (!root) return [];
+    return Array.prototype.filter.call(root.querySelectorAll('button, input, summary, [tabindex="0"]'), function (b) {
+      return !b.disabled && b.offsetParent !== null && b.tabIndex >= 0;
+    });
+  }
+
+  let modalPointerDown = false;
+  function keepFocusClearOfSticky(target) {
+    if (modalPointerDown) return;
+    const card = target && target.closest ? target.closest('.card') : null;
+    if (!card) return;
+    const sticky = card.querySelector(':scope > .buttons');
+    if (!sticky || sticky.hidden || sticky.contains(target)) return;
+    if (getComputedStyle(sticky).position !== 'sticky') return;
+    const er = target.getBoundingClientRect();
+    const sr = sticky.getBoundingClientRect();
+    const cr = card.getBoundingClientRect();
+    const pad = 10;
+    if (er.bottom + pad > sr.top) {
+      const shift = (er.bottom + pad) - sr.top;
+      const maxTop = er.top - (cr.top + pad);
+      card.scrollTop += Math.min(shift, Math.max(0, maxTop));
+    } else if (er.top - pad < cr.top) {
+      card.scrollTop -= (cr.top - (er.top - pad));
+    }
+  }
+
+  function verticalSpan(node, rect) {
+    const group = node && node.getAttribute && node.getAttribute('role') === 'radio'
+      ? node.closest('[role="radiogroup"]') : null;
+    if (group) {
+      const gr = group.getBoundingClientRect();
+      return { left: gr.left, right: gr.right };
+    }
+    return { left: rect.left, right: rect.right };
   }
 
   function navigateMenu(dir, list) {
@@ -892,22 +1056,38 @@
     const cr = cur.getBoundingClientRect();
     const cx = cr.left + cr.width * 0.5;
     const cy = cr.top + cr.height * 0.5;
+    const curSpan = dy ? verticalSpan(cur, cr) : null;
+    const card = cur.closest ? cur.closest('.card') : null;
+    const sticky = card ? card.querySelector(':scope > .buttons') : null;
+    const stickyFooter = sticky && !sticky.hidden && !sticky.contains(cur) && getComputedStyle(sticky).position === 'sticky' ? sticky : null;
+    const stickyShift = stickyFooter ? Math.max(0, card.scrollHeight - card.scrollTop - card.clientHeight) : 0;
     let best = null;
     let bestScore = Infinity;
     for (let k = 0; k < list.length; k++) {
       if (k === i) continue;
-      const r = list[k].getBoundingClientRect();
+      const cand = list[k];
+      const r = cand.getBoundingClientRect();
       const tx = r.left + r.width * 0.5;
-      const ty = r.top + r.height * 0.5;
+      // Place a sticky footer at the logical bottom of scroll content so ArrowDown steps
+      // through off-screen rows instead of bouncing into Back/Leave mid-list.
+      const ty = r.top + r.height * 0.5 + (stickyShift > 1 && stickyFooter.contains(cand) ? stickyShift : 0);
       const vx = tx - cx;
       const vy = ty - cy;
       const along = vx * dx + vy * dy;
       if (along <= 6) continue;
-      const perp = Math.abs(vx * dy - vy * dx);
-      // Prefer items roughly aligned along the pressed axis.
-      if (perp > along * 2.2 + 48) continue;
-      const score = along + perp * 2.6;
-      if (score < bestScore) { bestScore = score; best = list[k]; }
+      // Measure gap between perpendicular spans (expanding radios to their radiogroup) so
+      // full-width rows and roving radiogroups along the axis are never skipped.
+      let spanGap;
+      if (dy) {
+        const cs = verticalSpan(cand, r);
+        spanGap = Math.max(0, Math.max(curSpan.left, cs.left) - Math.min(curSpan.right, cs.right));
+      } else {
+        spanGap = Math.max(0, Math.max(cr.top, r.top) - Math.min(cr.bottom, r.bottom));
+      }
+      const centerPerp = Math.abs(vx * dy - vy * dx);
+      if (spanGap > along * 2.2 + 48) continue;
+      const score = along + spanGap * 2.6 + centerPerp * 0.05;
+      if (score < bestScore) { bestScore = score; best = cand; }
     }
     if (!best) {
       const step = (dir === 'up' || dir === 'left') ? -1 : 1;
@@ -952,7 +1132,27 @@
     }
     if (dir) {
       const active = document.activeElement;
-      if (active && active.type === 'range' && (dir === 'left' || dir === 'right')) {
+      if (active && active.getAttribute && active.getAttribute('role') === 'tab' && el.codextabs && el.codextabs.contains(active) && (dir === 'left' || dir === 'right')) {
+        const tabs = Array.prototype.slice.call(el.codextabs.querySelectorAll('[role="tab"]'));
+        const ti = tabs.indexOf(active);
+        if (tabs.length && ti >= 0) {
+          const next = (ti + (dir === 'right' ? 1 : -1) + tabs.length) % tabs.length;
+          codexTab = tabs[next].dataset.tab;
+          buildCodex();
+          tabs[next].focus();
+          audio.play('uifocus');
+        }
+      } else if (active && active.getAttribute && active.getAttribute('role') === 'radio' && (dir === 'left' || dir === 'right')) {
+        const group = active.closest('[role="radiogroup"]');
+        const radios = group ? Array.prototype.slice.call(group.querySelectorAll('[role="radio"]')).filter(function (r) { return !r.disabled && r.offsetParent !== null; }) : [];
+        const ri = radios.indexOf(active);
+        if (radios.length && ri >= 0) {
+          const next = (ri + (dir === 'right' ? 1 : -1) + radios.length) % radios.length;
+          syncRadioTabIndex(radios[next]);
+          radios[next].focus();
+          audio.play('uifocus');
+        }
+      } else if (active && active.type === 'range' && (dir === 'left' || dir === 'right')) {
         active.value = String(Math.max(Number(active.min), Math.min(Number(active.max), Number(active.value) + (dir === 'right' ? 1 : -1) * Number(active.step || 1))));
         active.dispatchEvent(new Event('input', { bubbles: true }));
         active.dispatchEvent(new Event('change', { bubbles: true }));
@@ -962,8 +1162,11 @@
     }
     if (pad.pressed(0)) {
       audio.resume();
-      const idx = list.indexOf(document.activeElement);
-      (idx >= 0 ? list[idx] : list[0]).click();
+      const targets = modalButtons();
+      if (targets.length) {
+        const idx = targets.indexOf(document.activeElement);
+        (idx >= 0 ? targets[idx] : targets[0]).click();
+      }
     }
     if (pad.pressed(1)) {
       if (panel) closePanel();
@@ -1011,7 +1214,8 @@
     // Re-aim at the cursor every frame, since the camera keeps moving under it.
     if (aimScreen && !padActive && !demo && live) aimAt(aimScreen.x, aimScreen.y);
     let padBonk = false;
-    if (pad && live) {
+    // A pad that is plugged in but parked (another device took over) steers nothing.
+    if (pad && live && padActive) {
       if (pad.lx || pad.ly) {
         input.x = pad.lx;
         input.y = pad.ly;
@@ -1032,7 +1236,7 @@
       if (pad.pressed(5)) edge.KeyF = true;
       if (pad.pressed(6)) edge.KeyC = true;
       if (pad.pressed(9)) edge.Escape = true;
-    } else if (pad) padMenu(pad, dt);
+    } else if (pad && padActive) padMenu(pad, dt);
 
     if (demo && live) {
       input.x = Math.cos(run.time * 1.3);
@@ -1094,6 +1298,8 @@
     playSounds();
     drainTrophies();
     drainStainSave();
+    // A crash gives no warning, so bank each new receipt as the run earns it.
+    if (Sim.receiptsFor(run) > runBank.receipts()) bankSoFar();
     const ui = Sim.ui(run);
     const p = run.player;
     const live = run.mode === 'play' || run.mode === 'drop';
@@ -1172,7 +1378,17 @@
     run.aimY = run.player.y + Math.sin(run.time * 2.2) * 90;
   }
 
+  // One frame that throws must not stop the game: the next frame is always asked for
+  // first, and the error still reaches the page's error handlers.
   function frame(now) {
+    try {
+      runFrame(now);
+    } finally {
+      requestAnimationFrame(frame);
+    }
+  }
+
+  function runFrame(now) {
     const rawDt = Math.max(0, Math.min(0.1, (now - last) / 1000 || 0));
     last = now;
     resize();
@@ -1181,10 +1397,13 @@
       const live = run.mode === 'play' || run.mode === 'drop';
       if (live) {
         simAcc += rawDt;
+        // Credit only the hint that was on screen during this frame interval.
+        const visibleHint = !document.hidden && document.body.dataset.mode === 'play'
+          && document.body.dataset.cine !== '1' ? run.tutorial : -1;
         let steps = 0;
         while (simAcc >= FIXED_DT - 1e-4 && steps < 6) {
           simAcc = Math.max(0, simAcc - FIXED_DT);
-          Sim.step(run, FIXED_DT);
+          Sim.step(run, FIXED_DT, run.tutorial === visibleHint);
           steps++;
           if (run.mode !== 'play' && run.mode !== 'drop') {
             simAcc = 0;
@@ -1204,24 +1423,44 @@
     } else {
       simAcc = 0;
       const pad = readPad();
-      if (pad) padMenu(pad, rawDt);
+      if (pad && padActive) padMenu(pad, rawDt);
       Sim.step(run, Math.min(rawDt, 0.05));
       run.sfx.length = 0;
       if (run.sfxAt) run.sfxAt.length = 0;
       audio.tick(0.15, false, { mode: 'title', biome: 'grass', night: Sim.nightAt(run.time) });
     }
-    if (gfx3d) R3.draw(run, view.w, view.h, view.dpr, ctx);
-    else Render.draw(ctx, run, view.w, view.h, view.dpr);
+    if (!gfx3d || !draw3d()) Render.draw(ctx, run, view.w, view.h, view.dpr);
     sync();
     if (demo) report();
-    requestAnimationFrame(frame);
+  }
+
+  // three.js can throw on the first frame after a lost WebGL context comes back. Skip
+  // that frame and draw again on the next. If 3D keeps failing, finish the session on
+  // the flat renderer. Returns false when this frame needs the flat renderer.
+  function draw3d() {
+    try {
+      R3.draw(run, view.w, view.h, view.dpr, ctx);
+      gfx3dFails = 0;
+      return true;
+    } catch (err) {
+      gfx3dFails++;
+      if (gfx3dFails < GFX3D_RETRIES) {
+        if (gfx3dFails === 1) console.warn('3D frame skipped', err);
+        return true;
+      }
+      console.error('3D renderer keeps failing; switching to the flat renderer', err);
+      gfx3dBroken = true;
+      use3d();
+      document.getElementById('opt-3d').disabled = true;
+      return false;
+    }
   }
 
   const MODAL = { levelup: 'level', title: 'title', dead: 'dead', pause: 'pause', shop: 'shop', victory: 'victory' };
 
   function sync() {
     if (document.body.dataset.mode !== run.mode && MODAL[run.mode]) {
-      releaseAll();
+      releasePresses();
       simAcc = 0;
     }
     document.body.dataset.mode = run.mode;
@@ -1234,6 +1473,10 @@
     if (lowHp) document.body.dataset.hp = 'low';
     else delete document.body.dataset.hp;
 
+    if (run.mode === 'pause' && !pauseShown && !pauseOpener) {
+      const ae = document.activeElement;
+      if (ae && el.hud && el.hud.contains(ae)) pauseOpener = ae;
+    }
     el.modal.hidden = !open;
     el.modal.dataset.open = open;
     if (el.hud) el.hud.inert = !!open;
@@ -1266,10 +1509,15 @@
     }
 
     el.shieldrow.hidden = ui.shield <= 0;
-    el.shieldfill.style.width = ui.shieldMax ? (100 * Math.min(1, ui.shield / ui.shieldMax)) + '%' : '0%';
+    const shieldPct = ui.shieldMax ? Math.round(100 * Math.min(1, ui.shield / ui.shieldMax)) : 0;
+    el.shieldfill.style.width = (ui.shieldMax ? (100 * Math.min(1, ui.shield / ui.shieldMax)) : 0) + '%';
+    if (el.shieldrow.getAttribute('aria-valuenow') !== String(shieldPct)) el.shieldrow.setAttribute('aria-valuenow', String(shieldPct));
     el.oneup.hidden = !ui.oneUp;
     el.lv.textContent = String(ui.level);
-    el.xpfill.style.width = (100 * Math.min(1, ui.xp / Math.max(1, ui.xpNeed))) + '%';
+    const xpFrac = Math.min(1, ui.xp / Math.max(1, ui.xpNeed));
+    el.xpfill.style.width = (100 * xpFrac) + '%';
+    const xpPct = String(Math.round(100 * xpFrac));
+    if (el.xpbar && el.xpbar.getAttribute('aria-valuenow') !== xpPct) el.xpbar.setAttribute('aria-valuenow', xpPct);
     el.clock.textContent = clock(ui.time);
     el.daychip.dataset.night = ui.night > 0.5 ? '1' : '0';
     el.tierchip.hidden = !ui.tier && !run.clause;
@@ -1283,10 +1531,12 @@
     el.bells.textContent = String(ui.bells);
     el.note.textContent = String(ui.note);
     el.stars.textContent = String(ui.stars);
-    el.banner.textContent = ui.banner ? ui.banner.text : '';
+    const nextBanner = ui.banner ? ui.banner.text : '';
+    if (el.banner.textContent !== nextBanner) el.banner.textContent = nextBanner;
     const hintAt = Sim.HINTS.indexOf(ui.hint);
-    el.hint.textContent = inputMode === 'touch' && TOUCH_HINTS[hintAt] ? TOUCH_HINTS[hintAt]
+    const nextHint = inputMode === 'touch' && TOUCH_HINTS[hintAt] ? TOUCH_HINTS[hintAt]
       : inputMode === 'pad' && PAD_HINTS[hintAt] ? PAD_HINTS[hintAt] : (ui.hint || '');
+    if (el.hint.textContent !== nextHint) el.hint.textContent = nextHint;
 
     let channel = '';
     if (ui.channel > 0) {
@@ -1307,8 +1557,7 @@
     } else if (ui.nearShop && run.mode === 'play') {
       channel = 'Hold still to shop.';
     }
-    el.channel.hidden = !channel;
-    el.channel.textContent = channel;
+    if (el.channel.textContent !== channel) el.channel.textContent = channel;
 
     el.combo.hidden = ui.combo < 2;
     if (ui.combo >= 2) {
@@ -1332,6 +1581,12 @@
       el.boss.dataset.phase = String(ui.boss.phase || 1);
       const bFrac = Math.max(0, Math.min(1, ui.boss.hp / Math.max(1, ui.boss.hpMax)));
       el.bossfill.style.width = (100 * bFrac) + '%';
+      if (el.bossbar) {
+        const bPct = String(Math.round(100 * bFrac));
+        const bLabel = ui.boss.name + ' health';
+        if (el.bossbar.getAttribute('aria-valuenow') !== bPct) el.bossbar.setAttribute('aria-valuenow', bPct);
+        if (el.bossbar.getAttribute('aria-label') !== bLabel) el.bossbar.setAttribute('aria-label', bLabel);
+      }
       if (el.bossghost) {
         if (lastBossId !== ui.boss.kind || bFrac > lastBossFrac) {
           el.bossghost.style.transition = 'none';
@@ -1428,7 +1683,8 @@
         'Level ' + run.player.level,
         ui.receipts + ' receipts so far on ' + (run.clause ? 'the daily lease' : 'a ' + ui.tierName.toLowerCase()),
       ]);
-      el.keepgoing && safeFocus(el.keepgoing);
+      el.victory.scrollTop = 0;
+      el.keepgoing && safeFocus(el.keepgoing, { preventScroll: true });
       if (!demo) {
         const countRun = !reviewRunCounted;
         reviewRunCounted = true;
@@ -1436,27 +1692,42 @@
       }
     } else if (run.mode !== 'victory') winShown = false;
 
-    if (run.mode === 'pause' && el.pausebuild) {
-      const up = run.player.up;
-      const token = Math.floor(run.time) + ':' + run.stats.kills + ':' + ui.receipts + ':' + Object.keys(up).map(function (k) { return k + up[k]; }).join(',');
-      if (token !== pauseBuildToken) {
-        pauseBuildToken = token;
-        if (el.pausesub) {
-          el.pausesub.textContent = (run.clause ? run.clause.name + ' · ' : '') + clock(run.time) + ' · ' + run.stats.kills + ' bonked · Lv ' + ui.level + (ui.receipts > 0 ? ' · +' + ui.receipts + (ui.receipts === 1 ? ' receipt' : ' receipts') : '');
-        }
-        el.pausebuild.replaceChildren();
-        const all = Sim.EVOLUTIONS.concat(Sim.UPGRADES);
-        for (let i = 0; i < all.length; i++) {
-          const u = all[i];
-          if (!up[u.id]) continue;
-          const li = document.createElement('li');
-          li.dataset.rarity = u.rarity || 'evolution';
-          li.textContent = u.max > 1 ? u.name + ' ' + up[u.id] : u.name;
-          el.pausebuild.appendChild(li);
-        }
-        el.pausebuild.hidden = el.pausebuild.children.length === 0;
+    if (run.mode === 'pause') {
+      if (!pauseShown) {
+        pauseShown = true;
+        el.pause.scrollTop = 0;
+        safeFocus(el.resume, { preventScroll: true });
       }
-    } else if (run.mode !== 'pause') {
+      if (el.pausebuild) {
+        const up = run.player.up;
+        const token = Math.floor(run.time) + ':' + run.stats.kills + ':' + ui.receipts + ':' + Object.keys(up).map(function (k) { return k + up[k]; }).join(',');
+        if (token !== pauseBuildToken) {
+          pauseBuildToken = token;
+          if (el.pausesub) {
+            el.pausesub.textContent = (run.clause ? run.clause.name + ' · ' : '') + clock(run.time) + ' · ' + run.stats.kills + ' bonked · Lv ' + ui.level + (ui.receipts > 0 ? ' · +' + ui.receipts + (ui.receipts === 1 ? ' receipt' : ' receipts') : '');
+          }
+          el.pausebuild.replaceChildren();
+          const all = Sim.EVOLUTIONS.concat(Sim.UPGRADES);
+          for (let i = 0; i < all.length; i++) {
+            const u = all[i];
+            if (!up[u.id]) continue;
+            const li = document.createElement('li');
+            li.dataset.rarity = u.rarity || 'evolution';
+            li.textContent = u.max > 1 ? u.name + ' ' + up[u.id] : u.name;
+            el.pausebuild.appendChild(li);
+          }
+          el.pausebuild.hidden = el.pausebuild.children.length === 0;
+        }
+      }
+    } else {
+      if (pauseShown) {
+        pauseShown = false;
+        const backTo = pauseOpener;
+        pauseOpener = null;
+        if ((run.mode === 'play' || run.mode === 'drop') && backTo && backTo.isConnected && !backTo.hidden && !backTo.disabled) {
+          safeFocus(backTo);
+        }
+      }
       pauseBuildToken = '';
     }
 
@@ -1488,18 +1759,22 @@
     }
   }
 
-  // Bank a run once: receipts for the workshop, sightings for the collection.
+  // Bank what the run has earned and not banked yet: receipts for the workshop,
+  // bonks and sightings for the collection. Returns the run's total receipts.
   function bankRun() {
-    if (banked) return 0;
-    banked = true;
-    const got = Sim.receiptsFor(run) | 0;
-    meta.receipts += got;
-    const by = run.stats.killsBy;
-    for (const kind in by) meta.kills[kind] = (meta.kills[kind] | 0) + by[kind];
-    for (const id in run.player.up) if (run.player.up[id]) meta.seen[id] = (meta.seen[id] | 0) + 1;
-    saveMeta();
-    menuCounts();
-    return got;
+    const change = runBank.take(run);
+    if (change) {
+      updateMeta(change);
+      menuCounts();
+    }
+    return Sim.receiptsFor(run) | 0;
+  }
+
+  // Bank mid-run, before the page can go away without warning: the app sent to the
+  // background and killed there, a closed tab, or a web view that crashes and reloads.
+  function bankSoFar() {
+    if (!run || demo || run.mode === 'title') return;
+    bankRun();
   }
 
   function showDeath(ui) {
@@ -1507,14 +1782,14 @@
     const stats = run.stats;
     const score = { time: run.time, kills: stats.kills, bosses: stats.bosses, dinners: stats.dinners, earned: Math.floor(stats.earned), hero: run.player.hero };
     // Daily runs keep their own best; the overall best stays a plain lease.
-    const beat = run.clause ? recordDaily(score) : beats(score, best);
+    const beat = run.clause ? recordDaily(score) : Sim.beats(score, best);
     if (beat && !run.clause) saveJSON('bonk-best-v1', score);
     el.newbest.textContent = run.clause ? 'New best today.' : 'New best run.';
     el.newbest.hidden = !beat || run.time < 20;
     if (beat && run.time >= 20) audio.play('stamp');
     haptic(run.retired ? 'success' : 'warning');
     if (!run.retired && !run.clause) saveJSON('bonk-stain-v1', run.stainDrop || null);
-    meta.runs += 1;
+    updateMeta(function (m) { m.runs += 1; });
     const got = bankRun();
     if (!demo && !reviewRunCounted && run.time >= 20) {
       reviewRunCounted = true;
@@ -1540,6 +1815,7 @@
       amount.textContent = String(top[i].amount);
       const bar = document.createElement('span');
       bar.className = 'bar';
+      bar.setAttribute('aria-hidden', 'true');
       const fill = document.createElement('i');
       fill.style.width = Math.max(3, Math.round(100 * top[i].amount / lead)) + '%';
       bar.appendChild(fill);
@@ -1583,7 +1859,9 @@
       li.textContent = u.max > 1 ? u.name + ' ' + up[u.id] : u.name;
       el.build.appendChild(li);
     }
-    safeFocus(el.retry);
+    // Open at the verdict. Focusing Retry must not scroll the receipt to its bottom.
+    el.dead.scrollTop = 0;
+    safeFocus(el.retry, { preventScroll: true });
   }
 
   function setAct(actName, label, fill, ready, radial) {
@@ -1604,9 +1882,9 @@
       btn.style.setProperty('--cd', (1 - clamped).toFixed(3));
     } else {
       btn.style.removeProperty('--cd');
-      const bar = btn.querySelector('i');
-      if (bar) bar.style.transform = 'scaleX(' + clamped + ')';
     }
+    const bar = btn.querySelector('i');
+    if (bar) bar.style.transform = 'scaleX(' + clamped + ')';
   }
 
   function setPips(actName, count, max) {
@@ -1720,7 +1998,8 @@
       el.cards.appendChild(btn);
     }
     const first = el.cards.querySelector('button');
-    safeFocus(first);
+    el.cards.scrollTop = 0;
+    safeFocus(first, { preventScroll: true });
   }
 
   function buildShop(ui, focusFirst) {
@@ -1735,6 +2014,7 @@
       btn.disabled = w.sold;
       btn.dataset.afford = w.afford ? '1' : '0';
       btn.dataset.usable = (w.sold || w.usable === false) ? '0' : '1';
+      if (!w.sold && (w.usable === false || !w.afford)) btn.setAttribute('aria-disabled', 'true');
       btn.innerHTML = '<em></em><strong></strong><span></span><b class="num"></b><small class="why"></small>';
       btn.prepend(icon(w.id, 40));
       btn.querySelector('em').textContent = String(i + 1);
@@ -1742,6 +2022,8 @@
       btn.querySelector('span').textContent = w.desc;
       btn.querySelector('b').textContent = w.sold ? 'Sold' : w.cost + ' bells';
       btn.querySelector('.why').textContent = !w.sold && w.reason ? w.reason : '';
+      const endDot = function (s) { return !s ? '' : /[.!?]$/.test(s) ? s : s + '.'; };
+      btn.setAttribute('aria-label', (i + 1) + '. ' + w.name + '. ' + endDot(w.desc) + ' ' + (w.sold ? 'Sold.' : w.cost + ' bells.') + (!w.sold && w.reason ? ' ' + endDot(w.reason) : ''));
       btn.addEventListener('click', function () {
         audio.resume();
         Sim.buyWare(run, i);
@@ -1751,7 +2033,8 @@
     const buttons = modalButtons();
     if (focusFirst) {
       const firstWare = el.wares.querySelector('button:not(:disabled)');
-      safeFocus(firstWare || el.leave);
+      el.shop.scrollTop = 0;
+      safeFocus(firstWare || el.leave, { preventScroll: true });
     } else if (focusedIndex >= 0) {
       const again = el.wares.children[focusedIndex];
       if (again && !again.disabled) safeFocus(again);
@@ -1793,9 +2076,74 @@
   });
 
   window.addEventListener('keydown', function (e) {
-    setInput('keys');
+    // An auto-repeat is the same press; it must not take over from a pad in use.
+    if (!e.repeat) setInput('keys');
+    // A held Space or Enter must not press the button a menu focuses (see Sim.keyRepeat).
+    const repeat = Sim.keyRepeat(e.code, e.repeat, !!(panel || MODAL[run.mode]));
+    if (repeat !== 'press') {
+      e.preventDefault();
+      if (repeat === 'hold') held[e.code] = true;
+      return;
+    }
     const typing = e.target && e.target.tagName === 'INPUT';
     const menuOpen = !!(panel || MODAL[run.mode]);
+    const openDialog = el.modal && el.modal.dataset.open ? document.getElementById(el.modal.dataset.open) : null;
+    if (menuOpen && e.code === 'Tab' && openDialog && openDialog.getAttribute('aria-modal') === 'true') {
+      const list = modalFocusables();
+      if (list.length) {
+        const idx = list.indexOf(document.activeElement);
+        const next = e.shiftKey
+          ? (idx <= 0 ? list[list.length - 1] : list[idx - 1])
+          : (idx < 0 || idx >= list.length - 1 ? list[0] : list[idx + 1]);
+        e.preventDefault();
+        next.focus();
+        return;
+      }
+    }
+    if (menuOpen && e.target && e.target.getAttribute && e.target.getAttribute('role') === 'tab' && el.codextabs && el.codextabs.contains(e.target)) {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.code)) {
+        const tabs = Array.prototype.slice.call(el.codextabs.querySelectorAll('[role="tab"]'));
+        const i = tabs.indexOf(e.target);
+        if (tabs.length && i >= 0) {
+          e.preventDefault();
+          const next = e.code === 'Home' ? 0 : e.code === 'End' ? tabs.length - 1
+            : (i + (e.code === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          codexTab = tabs[next].dataset.tab;
+          buildCodex();
+          tabs[next].focus();
+          audio.play('uifocus');
+          return;
+        }
+      }
+      if (e.code === 'ArrowDown' && el.codexbody) {
+        e.preventDefault();
+        el.codexbody.focus();
+        audio.play('uifocus');
+        return;
+      }
+      if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        return;
+      }
+    }
+    if (menuOpen && e.target && e.target.getAttribute && e.target.getAttribute('role') === 'radio' && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.code)) {
+      const group = e.target.closest('[role="radiogroup"]');
+      const radios = group ? Array.prototype.slice.call(group.querySelectorAll('[role="radio"]')).filter(function (r) { return !r.disabled && r.offsetParent !== null; }) : [];
+      const i = radios.indexOf(e.target);
+      if (radios.length && i >= 0) {
+        e.preventDefault();
+        const next = e.code === 'Home' ? 0 : e.code === 'End' ? radios.length - 1
+          : (i + (e.code === 'ArrowRight' ? 1 : -1) + radios.length) % radios.length;
+        syncRadioTabIndex(radios[next]);
+        radios[next].focus();
+        audio.play('uifocus');
+        return;
+      }
+    }
+    if (menuOpen && e.target && e.target.classList && (e.target.classList.contains('codexbody') || e.target.classList.contains('helpbody') || e.target.classList.contains('pausebuild'))
+        && ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', 'Space'].includes(e.code)) {
+      return;
+    }
     if (menuOpen && e.target && e.target.type === 'range' && ['ArrowLeft', 'ArrowRight'].includes(e.code)) {
       e.preventDefault();
       const t = e.target;
@@ -1817,15 +2165,14 @@
     audio.resume();
     if (menuOpen && onControl && e.code === 'Space') return;
     if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-      if (e.repeat) return;
       // Explicit activation also works for the iOS controller's synthetic keys.
       if (menuOpen && document.activeElement && ['BUTTON', 'SUMMARY', 'INPUT'].includes(document.activeElement.tagName)) {
         e.preventDefault(); document.activeElement.click(); return;
       }
-      if (run.mode === 'title') { if (panel) closePanel(); else start(); }
-      else if (run.mode === 'dead') retry();
-      else if (run.mode === 'pause') { Sim.setPaused(run, false); audio.play('resume'); }
-      else if (run.mode === 'victory') Sim.keepGoing(run);
+      if (run.mode === 'title') { e.preventDefault(); if (panel) closePanel(); else start(); }
+      else if (run.mode === 'dead') { e.preventDefault(); retry(); }
+      else if (run.mode === 'pause') { e.preventDefault(); Sim.setPaused(run, false); audio.play('resume'); }
+      else if (run.mode === 'victory') { e.preventDefault(); Sim.keepGoing(run); }
     }
     if (e.code === 'Escape' && panel) { closePanel(); return; }
     if (!held[e.code]) edge[e.code] = true;
@@ -1851,17 +2198,31 @@
     }
   }
 
+  // A menu opening drops presses, not holds. A key or thumb still down keeps steering
+  // when play returns, and a held key's repeats stay repeats instead of becoming new
+  // presses (a held Esc would unpause, a held R would spend a reroll). Its keyup or
+  // pointerup still reaches the window. Blur and backgrounding release everything,
+  // because that release can be lost.
+  function releasePresses() {
+    for (const k in edge) edge[k] = false;
+    bonkEdge = false;
+    if (run) clearLatchedActions();
+  }
+
   window.addEventListener('blur', function () {
     releaseAll();
     simAcc = 0;
     if (run && !demo) Sim.setPaused(run, true);
+    bankSoFar();
   });
+  window.addEventListener('pagehide', bankSoFar);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       releaseAll();
       simAcc = 0;
       audio.suspend();
       if (run && !demo) Sim.setPaused(run, true);
+      bankSoFar();
     } else if (!muted) {
       audio.resume();
     }
@@ -1919,7 +2280,8 @@
       return;
     }
     if (e.target === canvas) {
-      if (e.pointerType === 'mouse') setInput('keys');
+      // A bumped mouse does not take over from a stick or button held on the pad.
+      if (e.pointerType === 'mouse' && !(padActive && padBusy)) setInput('keys');
       aimEvent(e);
     }
   });
@@ -1961,6 +2323,7 @@
 
   function start() {
     if (run.mode !== 'title') return;
+    deferredLink = '';
     audio.resume();
     audio.play('dropin');
     panel = '';
@@ -1994,6 +2357,7 @@
     if (!run) return false;
     const today = Sim.dailyFor(new Date());
     const decision = Sim.routeDeepLink(route, run, today.key, { demo: demo, storeBusy: panel === 'lease' && store.busy });
+    deferredLink = decision.action === 'defer' ? route : '';
     if (decision.action === 'start-daily') {
       if (run.mode === 'dead' && !deathShown) {
         deathShown = true;
@@ -2035,7 +2399,9 @@
     const got = run.mode === 'pause' || run.mode === 'victory' ? bankRun() : 0;
     freshRun(loadJSON('bonk-stain-v1'));
     if (got > 0) toast('Receipts', '+' + got + ' banked', 'The workshop holds ' + meta.receipts + '.');
-    el.drop.focus();
+    sync();
+    el.title.scrollTop = 0;
+    safeFocus(el.drop, { preventScroll: true });
   }
 
   el.drop.addEventListener('click', start);
@@ -2049,11 +2415,9 @@
     }, 20000);
     const explain = function () {
       const c = Sim.dailyFor(new Date()).clause;
-      el.perk.textContent = 'Daily lease. ' + c.name + ': ' + c.blurb + ' One island seed for everyone today, on standard terms.';
+      setPerk('Daily lease. ' + c.name + ': ' + c.blurb + ' One island seed for everyone today, on standard terms.');
     };
     el.daily.addEventListener('focus', explain);
-    el.daily.addEventListener('mouseenter', explain);
-    el.daily.addEventListener('mouseleave', function () { showHeroPerk(Sim.heroOf(selectedHero()), true); });
   }
   ['workshop', 'codex', 'help', 'lease'].forEach(function (name) {
     document.getElementById('open' + name).addEventListener('click', function () { openPanel(name); });
@@ -2086,7 +2450,7 @@
   if (el.deadworkshop) {
     el.deadworkshop.addEventListener('click', function () {
       toTitle();
-      openPanel('workshop');
+      openPanel('workshop', { id: 'openworkshop' });
     });
   }
   document.getElementById('totitle').addEventListener('click', toTitle);
@@ -2100,12 +2464,18 @@
     Sim.rerollCards(run);
   });
   document.getElementById('pausebtn').addEventListener('click', function () {
+    pauseOpener = document.getElementById('pausebtn');
     audio.resume();
     Sim.setPaused(run, true);
     audio.play('pause');
   });
   el.mute.addEventListener('click', toggleMute);
   if (el.titlemute) el.titlemute.addEventListener('click', toggleMute);
+  el.modal.addEventListener('pointerdown', function () { modalPointerDown = true; }, true);
+  window.addEventListener('pointerup', function () { modalPointerDown = false; }, true);
+  window.addEventListener('pointercancel', function () { modalPointerDown = false; }, true);
+  window.addEventListener('keydown', function () { modalPointerDown = false; }, true);
+  el.modal.addEventListener('focusin', function (e) { keepFocusClearOfSticky(e.target); });
 
   function bindSetting(id, key, read, previewSfx) {
     const input = document.getElementById(id);

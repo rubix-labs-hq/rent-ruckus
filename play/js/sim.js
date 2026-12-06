@@ -124,6 +124,160 @@
     };
   }
 
+  function dayBefore(key) {
+    const parts = key.split('-').map(Number);
+    return dailyFor(new Date(parts[0], parts[1] - 1, parts[2] - 1)).key;
+  }
+
+  function beats(a, b) {
+    return !b || a.dinners > b.dinners || (a.dinners === b.dinners && a.time > b.time);
+  }
+
+  // Record a finished daily run in `save` against `day`, the day it started, so a
+  // run that crosses midnight still counts. `today` is the real date now. A saved
+  // day after today came from a clock that was wrong; it is dropped, not kept, or
+  // it would block every daily result until that date. Returns true for a new best.
+  function recordDaily(save, day, today, score) {
+    if (!day) return false;
+    if (save.key > today) { save.key = ''; save.best = null; save.tries = 0; }
+    if (save.last > today) { save.last = ''; save.streak = 0; }
+    // A newer day already has results: keep them.
+    if (save.key && save.key > day) return false;
+    if (save.key !== day) { save.key = day; save.best = null; save.tries = 0; }
+    if (save.last !== day) {
+      save.streak = save.last === dayBefore(day) ? save.streak + 1 : 1;
+      save.last = day;
+    }
+    save.tries += 1;
+    const beat = beats(score, save.best);
+    if (beat) save.best = score;
+    return beat;
+  }
+
+  // The saved career: trophies, chosen hero and tier, receipts, workshop deeds and
+  // the collection. Anything malformed falls back to an empty field.
+  function cleanMeta(m) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) m = {};
+    const bag = function (v) { return v && typeof v === 'object' && !Array.isArray(v) ? Object.assign({}, v) : {}; };
+    return {
+      ach: bag(m.ach), hero: typeof m.hero === 'string' && m.hero ? m.hero : 'plumber', runs: m.runs | 0,
+      deeds: bag(m.deeds), receipts: Math.max(0, m.receipts | 0), tier: m.tier | 0,
+      seen: bag(m.seen), kills: bag(m.kills),
+    };
+  }
+
+  // Copy `from` into `into` in place, so code holding `into` or its bags sees the change.
+  function adoptMeta(into, from) {
+    for (const k in from) {
+      const v = from[k];
+      if (v && typeof v === 'object' && into[k] && typeof into[k] === 'object') {
+        for (const old in into[k]) delete into[k][old];
+        Object.assign(into[k], v);
+      } else {
+        into[k] = v;
+      }
+    }
+    return into;
+  }
+
+  // Keeps the in-memory career in step with saved storage. Every change re-reads the
+  // save first, so a second tab (or anything else that wrote it) is not overwritten
+  // by an older copy. If storage cannot be read or written, the in-memory copy still
+  // holds this session's progress: changes not yet written are replayed on top of
+  // any newer save before it is adopted. Changes must be safe to run again.
+  // io: { read() -> text|null, write(text) -> bool, parse(text) }.
+  function createMetaStore(io) {
+    const parse = function (text) {
+      try { return io.parse(text); } catch (e) { return null; }
+    };
+    const readText = function () {
+      try { const t = io.read(); return typeof t === 'string' ? t : null; } catch (e) { return null; }
+    };
+    let seen = readText();
+    const meta = cleanMeta(seen === null ? null : parse(seen));
+    let pending = [];
+    function refresh() {
+      const text = readText();
+      if (text === null || text === seen) return;
+      const saved = parse(text);
+      if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+        const next = cleanMeta(saved);
+        // A replayed change that is refused now (it returns false) is dropped for good.
+        pending = pending.filter(function (change) { return change(next) !== false; });
+        adoptMeta(meta, next);
+      }
+      seen = text;
+    }
+    function save() {
+      const text = JSON.stringify(meta);
+      let ok = false;
+      try { ok = io.write(text) !== false; } catch (e) { ok = false; }
+      if (ok) {
+        seen = text;
+        pending = [];
+      }
+      return ok;
+    }
+    // Run `change(meta)` on the latest saved career, then save it. Returns what `change`
+    // returns. A change that returns false made no change: it is not saved or replayed,
+    // so a refused purchase never turns into a deferred one.
+    function update(change) {
+      refresh();
+      const out = change(meta);
+      if (out === false) return out;
+      pending.push(change);
+      save();
+      return out;
+    }
+    return { meta: meta, refresh: refresh, update: update };
+  }
+
+  // Buy the next rank of `deed` in `meta` if the player was shown rank `shown` and
+  // can pay for it. A rank changed elsewhere (another tab) refuses the sale, so a
+  // click never spends more than the price on the button. Returns true if bought.
+  function buyDeed(meta, deed, shown) {
+    const now = Math.min(Math.max(0, meta.deeds[deed.id] | 0), deed.costs.length);
+    if (now !== shown || now >= deed.costs.length || meta.receipts < deed.costs[now]) return false;
+    meta.receipts -= deed.costs[now];
+    meta.deeds[deed.id] = now + 1;
+    return true;
+  }
+
+  // What one run has paid into the career so far. A run banks as it goes, not only
+  // at the end, so a page that is closed, killed in the background or reloaded after
+  // a crash still keeps what the run earned. take(run) returns a career change
+  // holding only what is new since the last take, or null when there is nothing new.
+  // The change carries fixed numbers, so the meta store can replay it on a newer save.
+  function createRunBank() {
+    let receipts = 0;
+    const kills = {};
+    const seen = {};
+    function take(run) {
+      const got = Math.max(0, receiptsFor(run) | 0);
+      const add = { receipts: Math.max(0, got - receipts), kills: {}, seen: [] };
+      let any = add.receipts > 0;
+      const by = run.stats.killsBy || {};
+      for (const kind in by) {
+        const n = (by[kind] | 0) - (kills[kind] | 0);
+        if (n > 0) { add.kills[kind] = n; any = true; }
+      }
+      const up = run.player.up || {};
+      for (const id in up) {
+        if (up[id] && !seen[id]) { add.seen.push(id); any = true; }
+      }
+      if (!any) return null;
+      receipts += add.receipts;
+      for (const kind in add.kills) kills[kind] = (kills[kind] | 0) + add.kills[kind];
+      for (let i = 0; i < add.seen.length; i++) seen[add.seen[i]] = true;
+      return function (m) {
+        m.receipts += add.receipts;
+        for (const kind in add.kills) m.kills[kind] = (m.kills[kind] | 0) + add.kills[kind];
+        for (let i = 0; i < add.seen.length; i++) m.seen[add.seen[i]] = (m.seen[add.seen[i]] | 0) + 1;
+      };
+    }
+    return { take: take, receipts: function () { return receipts; } };
+  }
+
   const HEROES = [
     { id: 'plumber', name: 'Pipehand', hp: 100, speed: 1, start: {}, blurb: 'Hard hat, crowbar, no plan.', perk: 'Carries a spare life. The first death is only a rumor.', unlock: null },
     { id: 'blur', name: 'Scrap Runner', hp: 80, speed: 1.16, start: { boots: 1 }, blurb: 'Too fast to pay rent.', perk: 'Loose change: holding 10 or more bells, a hit scatters bells instead of blood.', unlock: 'boss1' },
@@ -227,6 +381,7 @@
     { x: 1760, y: 720, r: 64 },
   ];
 
+  const TUTORIAL_DWELL = 2; // Seconds of visible play per hint.
   const HINTS = [
     'WASD moves. The mouse aims. Click bonks.',
     'Space dashes through a hiss.',
@@ -504,6 +659,7 @@
       banner: null,
       feed: [],
       tutorial: 0,
+      tutorialDwell: 0,
       sfx: [],
       sfxAt: [],
       fx: [],
@@ -660,11 +816,12 @@
     run.kart = { x: 2080, y: 2080, angle: -0.4 };
     restock(run);
     run.tutorial = 0;
+    run.tutorialDwell = 0;
     run.banner = { text: 'Dropping.', life: 1.3, pri: 2 };
     sfx(run, 'bus');
   }
 
-  function step(run, dt) {
+  function step(run, dt, hintVisible = true) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     // Subdivide so collision stays stable. Callers clamp a real frame; this
     // still accepts up to two seconds so a test can pass a longer slice.
@@ -672,11 +829,18 @@
     if (run.mode === 'play' && !run.cine) captureCombatInput(run);
     else clearCombatInput(run);
     let first = true;
+    let visible = 0;
     while (left > 1e-5) {
       const d = Math.min(1 / 60, left);
-      const held = substep(run, d, first);
-      if (!held) first = false;
+      // True preserves input edges. A number is unscaled, unobscured play time.
+      const result = substep(run, d, first);
+      if (result !== true) first = false;
+      if (typeof result === 'number') visible += result;
       left -= d;
+    }
+    if (hintVisible && visible > 0) {
+      run.tutorialDwell = Math.min(TUTORIAL_DWELL, run.tutorialDwell + visible);
+      if (run.mode === 'play' && !run.cine) advanceTutorial(run);
     }
   }
 
@@ -789,7 +953,7 @@
         if (run.sumpReward) openSumpReward(run);
         if (run.mode === 'play') checkLevel(run);
       }
-      advanceTutorial(run);
+      if (run.mode === 'play' && !run.cine) return elapsed;
     } catch (err) {
       if (err !== END_TICK) throw err;
     } finally {
@@ -1172,8 +1336,9 @@
         p.drifting = false;
         p.boost = 0;
         p.surge = 0;
-        run.kart.x = p.x;
-        run.kart.y = p.y;
+        const at = dropSpot(run, p.x, p.y, 16);
+        run.kart.x = at.x;
+        run.kart.y = at.y;
         run.kart.angle = p.kartHeading;
       } else if (Math.hypot(p.x - run.kart.x, p.y - run.kart.y) < 76) {
         p.riding = true;
@@ -2627,6 +2792,14 @@
       }
       item.x += item.vx * dt;
       item.y += item.vy * dt;
+      // The coin radar never pulls a heart, a mushroom or lost property, so one that pops
+      // out of a supply block, or slides into a tree or house, would sit there out of
+      // reach. Keep it on open ground on the island, where the player can walk up to it.
+      if (!pull) {
+        const at = dropSpot(run, item.x, item.y, item.r);
+        item.x = at.x;
+        item.y = at.y;
+      }
       if (d < p.r + item.r + 6) collect(run, item);
     }
   }
@@ -2711,7 +2884,8 @@
       if (run.shop.restockT <= 0) restock(run);
     }
 
-    if (run.pipeCd <= 0 && !p.riding) {
+    // A train rider passes over the chutes without dropping in.
+    if (run.pipeCd <= 0 && !p.riding && !(run.train && run.train.riding)) {
       const pipes = [];
       for (let i = 0; i < run.props.length; i++) if (run.props[i].kind === 'pipe') pipes.push(run.props[i]);
       for (let i = 0; i < pipes.length; i++) {
@@ -3212,11 +3386,10 @@
   function startMeeting(run) {
     const p = run.player;
     const a = run.rng() * TAU;
-    run.meeting = {
-      x: clamp(p.x + Math.cos(a) * 250, 80, WORLD - 80),
-      y: clamp(p.y + Math.sin(a) * 250, 80, WORLD - 80),
-      life: 16,
-    };
+    // A button rolled onto a tree, block or house is pushed out to its edge, where a
+    // player can step on it. On open ground it stays exactly where it was rolled.
+    const at = dropSpot(run, clamp(p.x + Math.cos(a) * 250, 80, WORLD - 80), clamp(p.y + Math.sin(a) * 250, 80, WORLD - 80), 20);
+    run.meeting = { x: at.x, y: at.y, life: 16 };
     banner(run, 'Emergency button on the floor.', 1);
   }
 
@@ -3665,7 +3838,8 @@
     run.player.hp = 0;
     const drop = Math.floor(run.player.bells * 0.5);
     run.player.bells -= drop;
-    run.stainDrop = drop > 0 ? { x: run.player.x, y: run.player.y, bells: drop } : null;
+    const at = drop > 0 ? dropSpot(run, run.player.x, run.player.y, 12) : null;
+    run.stainDrop = at ? { x: at.x, y: at.y, bells: drop } : null;
     run.shake = run.reduced ? 0 : 16;
     if (!run.reduced) run.hitstop = Math.max(run.hitstop, 0.16);
     banner(run, 'You died.', 5);
@@ -3828,12 +4002,15 @@
   }
 
   function advanceTutorial(run) {
+    if (run.tutorialDwell + 1e-9 < TUTORIAL_DWELL) return;
+    const before = run.tutorial;
     const p = run.player;
     if (run.tutorial === 0 && (run.input.x || run.input.y || run.stats.bonks > 0)) run.tutorial = 1;
-    if (run.tutorial === 1 && (run.stats.kills > 0 || run.stats.dashed > 0)) run.tutorial = 2;
-    if (run.tutorial === 2 && (p.estus < p.estusMax || run.walls.length > 0 || run.stats.kills > 2 || run.time > 26)) run.tutorial = 3;
-    if (run.tutorial === 3 && (run.stats.rested > 0 || run.time > 58)) run.tutorial = 4;
-    if (run.tutorial === 4 && (run.stats.shopped > 0 || run.time > 110)) run.tutorial = 5;
+    else if (run.tutorial === 1 && (run.stats.kills > 0 || run.stats.dashed > 0)) run.tutorial = 2;
+    else if (run.tutorial === 2 && (p.estus < p.estusMax || run.walls.length > 0 || run.stats.kills > 2 || run.time > 26)) run.tutorial = 3;
+    else if (run.tutorial === 3 && (run.stats.rested > 0 || run.time > 58)) run.tutorial = 4;
+    else if (run.tutorial === 4 && (run.stats.shopped > 0 || run.time > 110)) run.tutorial = 5;
+    if (run.tutorial !== before) run.tutorialDwell = 0;
   }
 
   function ageJuice(run, dt) {
@@ -3935,6 +4112,17 @@
 
   function hitsSolid(run, x, y, r) {
     return circleBlocked(run, x, y, r);
+  }
+
+  // Where to leave something the player must reach: the parked kart, lost property, a
+  // heart or mushroom on the ground, or the emergency button. Pull the spot back onto the
+  // island and out of any building, the way a body is pushed out. The train carries its
+  // rider off both edges of the map and over the houses. On foot the player already
+  // stands clear (its body is wider than r), so the spot is the player's own.
+  function dropSpot(run, x, y, r) {
+    const spot = { x: clamp(x, r, WORLD - r), y: clamp(y, r, WORLD - r), r: r };
+    resolveEntity(run, spot, true);
+    return { x: clamp(spot.x, r, WORLD - r), y: clamp(spot.y, r, WORLD - r) };
   }
 
   function resolveEntity(run, e, ignoreWalls) {
@@ -4090,6 +4278,35 @@
     };
   }
 
+  // What a keydown may do. A key held from play (Space to boost or drift, Enter) keeps
+  // repeating after a menu opens and focuses a button, and a repeat must not press it,
+  // or letting go would pick a card or skip the results screen. In play a repeat only
+  // restores the hold that opening the menu released; it is never a new press.
+  // Returns 'press' for anything else, 'ignore' or 'hold' for such a repeat.
+  function keyRepeat(code, repeat, menuOpen) {
+    if (!repeat || (code !== 'Space' && code !== 'Enter' && code !== 'NumpadEnter')) return 'press';
+    return menuOpen ? 'ignore' : 'hold';
+  }
+
+  // Whether a gamepad's sticks (axes 0-3) say someone picked it up. `rest` holds where
+  // each axis sat when another device took over, or is null to measure from centre.
+  // An axis counts once it is past the dead zone and well away from its rest, so a
+  // stick that drifts, or an axis that rests off-centre, cannot take the controls back
+  // on its own. An axis that comes back inside the dead zone is centred in `rest`, so
+  // pushing it out again counts.
+  const PAD_DEAD = 0.2;
+  const PAD_STIR = 0.25;
+  function padStirred(axes, rest) {
+    let stirred = false;
+    for (let i = 0; i < 4; i++) {
+      const v = Number(axes && axes[i]) || 0;
+      const r = rest ? Number(rest[i]) || 0 : 0;
+      if (Math.abs(v) >= PAD_DEAD && Math.abs(v - r) > PAD_STIR) stirred = true;
+      if (rest && Math.abs(v) < PAD_DEAD) rest[i] = 0;
+    }
+    return stirred;
+  }
+
   return {
     WORLD: WORLD,
     UPGRADES: UPGRADES,
@@ -4109,9 +4326,20 @@
     TIERS: TIERS,
     CLAUSES: CLAUSES,
     dailyFor: dailyFor,
+    dayBefore: dayBefore,
+    beats: beats,
+    recordDaily: recordDaily,
+    cleanMeta: cleanMeta,
+    adoptMeta: adoptMeta,
+    createMetaStore: createMetaStore,
+    buyDeed: buyDeed,
+    createRunBank: createRunBank,
     clauseOf: clauseOf,
     parseDeepLink: parseDeepLink,
     routeDeepLink: routeDeepLink,
+    keyRepeat: keyRepeat,
+    padStirred: padStirred,
+    PAD_DEAD: PAD_DEAD,
     SOURCES: SOURCES,
     LORE: LORE,
     BOSS_TITLE: BOSS_TITLE,
