@@ -2015,6 +2015,70 @@ body[data-layout="portrait"] .codexbody { max-height: 54vh; }
   body[data-layout="portrait"] .log { align-self: flex-start; align-items: flex-start; text-align: left; max-width: calc(100% - 104px); }
 }
 
+/* Narrow portrait phones (320px): keep move stick clear of the right-thumb pad and title actions on one row. */
+@media (max-width: 345px) {
+  body[data-layout="portrait"] #stick {
+    width: 96px;
+    height: 96px;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+  body[data-layout="portrait"] #stick span { inset: 24px; }
+  body[data-layout="portrait"] #stick b { top: 100px; }
+  body[data-layout="portrait"] .abilities {
+    right: max(8px, env(safe-area-inset-right));
+    width: 174px;
+    gap: 6px;
+  }
+  body[data-layout="portrait"] .titlecard .buttons { gap: 4px; }
+  body[data-layout="portrait"] .titlecard .buttons .small:not(#titlemute) { font-size: 12px; padding-inline: 4px; }
+  body[data-layout="portrait"] .titlecard .count { font-size: 11px; padding: 0 5px 1px; margin-left: 2px; }
+}
+
+/* Short portrait phones (e.g. 320x568): keep title buttons unclipped and clear callouts from combo and minimap. */
+@media (max-height: 600px) {
+  body[data-layout="portrait"] .modal { padding: calc(8px + env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  body[data-layout="portrait"] .titlecard { padding: 10px 12px; }
+  body[data-layout="portrait"] .titlecard .kicker { margin-bottom: 2px !important; }
+  body[data-layout="portrait"] .titlecard h1 { font-size: 40px; line-height: 0.88; margin-bottom: 4px; }
+  body[data-layout="portrait"] #titlemute { top: 34px; right: 12px; }
+  body[data-layout="portrait"] .titlecard .lede { font-size: 12px; line-height: 1.2; margin-bottom: 4px; }
+  body[data-layout="portrait"] .heroes { margin-bottom: 4px; gap: 5px; }
+  body[data-layout="portrait"] .card .hero { padding: 3px 5px; gap: 6px; font-size: 12px; }
+  body[data-layout="portrait"] .hero canvas { width: 28px; height: 28px; }
+  body[data-layout="portrait"] .perk { font-size: 12px !important; line-height: 1.2; padding: 3px 7px; margin-bottom: 4px !important; }
+  body[data-layout="portrait"] .tiers { margin-bottom: 4px; gap: 5px; }
+  body[data-layout="portrait"] .card .tier { padding: 4px 5px; font-size: 12px; }
+  body[data-layout="portrait"] .card button.daily { margin: 0 0 4px; padding: 3px 8px 3px 5px; }
+  body[data-layout="portrait"] #best { margin-bottom: 4px; font-size: 11px !important; line-height: 1.2; }
+  body[data-layout="portrait"] #drop { min-height: 44px; font-size: 24px; }
+  body[data-layout="portrait"] .abilities {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    grid-template-rows: 48px 48px 54px;
+    gap: 6px;
+  }
+  body[data-layout="portrait"] .ability { padding: 2px 2px 9px; font-size: 11px; }
+  body[data-layout="portrait"] .ability .aicon canvas { width: 16px !important; height: 16px !important; }
+  body[data-layout="portrait"] .ability[data-act="bonk"] .alabel { font-size: 24px; }
+  body[data-layout="portrait"] .ability[data-act="dash"] .alabel { font-size: 17px; }
+  body[data-layout="portrait"] #stick { width: 96px; height: 96px; bottom: calc(34px + env(safe-area-inset-bottom)); }
+  body[data-layout="portrait"] #stick span { inset: 24px; }
+  body[data-layout="portrait"] #stick b { top: 100px; }
+  body[data-layout="portrait"] #combo {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: calc(140px + env(safe-area-inset-bottom));
+    font-size: 20px;
+    padding: 2px 8px 7px;
+  }
+  body[data-layout="portrait"] #combo[data-tier="2"] { font-size: 22px; }
+  body[data-layout="portrait"] #combo[data-tier="3"] { font-size: 24px; }
+  body[data-layout="portrait"] .callouts { gap: 3px; }
+  body[data-layout="portrait"] #banner { font-size: 16px; padding: 3px 10px 5px; }
+  body[data-layout="portrait"] #channel { align-self: flex-start; text-align: left; max-width: calc(100% - 92px); font-size: 11px; padding: 3px 8px 4px 6px; }
+  body[data-layout="portrait"] .log { max-width: calc(100% - 92px); font-size: 11px; }
+  body[data-layout="portrait"] #hint { padding: 4px 8px; }
+}
+
 /* Short landscape phones keep the desktop composition with compact chrome. */
 @media (max-height: 500px) and (orientation: landscape) {
   #stage { inset: 0; border-radius: 0; box-shadow: none; }
@@ -2284,7 +2348,7 @@ body[data-layout="portrait"] .leasecard { transform: none; }
   #stage > :not(noscript) { display: none !important; }
 }
 #stage > noscript { margin: auto; max-width: 100%; }
-.noscript-card { width: min(520px, 100%); max-height: none; }
+.noscript-card { width: min(520px, 100%); max-height: none; margin: 0 auto; }
 .noscript-card h1 {
   font-family: var(--display);
   font-weight: 400;
