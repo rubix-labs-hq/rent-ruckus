@@ -2220,6 +2220,30 @@ body:not([data-mode="play"]):not([data-mode="drop"]) .abilities { display: none;
   .deeds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* Narrowest short landscape (e.g. 568x320): keep hero names whole, keep title buttons on one row,
+   and keep the centered banner, boss bar, toast, combo, hint/log and move stick clear of each other. */
+@media (max-height: 350px) and (orientation: landscape) and (max-width: 620px) {
+  .titlecard { scroll-padding-bottom: 60px; }
+  .titlecard h1 { font-size: 38px; margin-right: 12px; }
+  .hero strong { font-size: 14px; }
+  .titlecard .buttons { gap: 5px; }
+  #drop { font-size: 22px; min-height: 44px; padding-inline: 12px; }
+  .titlecard .buttons .small { font-size: 14px; padding-inline: 7px; }
+  #bossname { font-size: 13px; padding: 1px 8px 2px; white-space: nowrap; }
+  #toasts, body[data-input="touch"] #toasts { left: calc(max(8px, env(safe-area-inset-left)) + min(240px, 42vw) + 4px); right: calc(max(8px, env(safe-area-inset-right)) + 178px); }
+  .toast { padding: 3px 8px 4px; }
+  .toast b, body[data-input="touch"] .toast b { font-size: 13px; }
+  #banner { top: 96px; font-size: 15px; padding: 3px 10px 4px; max-width: min(290px, calc(100% - 190px)); }
+  #stick { width: 78px; height: 78px; bottom: calc(18px + env(safe-area-inset-bottom)); }
+  #stick span { inset: 17px; }
+  #stick b { top: 80px; }
+  .log { left: max(10px, env(safe-area-inset-left)); bottom: 102px; gap: 3px; max-width: 30%; font-size: 11px; line-height: 1.15; }
+  #hint, #feed li { padding: 2px 7px 3px; }
+  #combo { top: 104px; left: max(10px, env(safe-area-inset-left)); font-size: 16px; padding: 1px 8px 6px; }
+  #combo[data-tier="2"] { font-size: 17px; }
+  #combo[data-tier="3"] { font-size: 18px; }
+}
+
 /* Phones: leases as three tabs, so the daily lease and the menu row fit.
    The perk line spells out a lease when it is focused or tapped. */
 body[data-layout="portrait"] .tiers { grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
