@@ -862,9 +862,6 @@
     const shortLand = !portrait && h < 500;
     const pad = portrait || shortLand ? 10 : 14;
     let size = shortLand ? 78 : portrait ? Math.min(96, Math.max(76, Math.round(w * 0.22))) : Math.max(92, Math.min(132, Math.round(w * 0.13)));
-    let x = w - size - pad;
-    let y = h - size - pad;
-
     const purse = document.querySelector('.purse');
     const bar = document.getElementById('bar');
     const pr = purse && purse.offsetParent ? purse.getBoundingClientRect() : null;
@@ -872,6 +869,9 @@
     const purseBottom = pr ? (pr.bottom - sr.top) : 0;
     const barTop = br ? (br.top - sr.top) : h;
     const barRight = br ? (br.right - sr.left) : 0;
+    const rightPad = pr ? Math.max(pad, Math.min(Math.round(w * 0.25), Math.round(sr.right - pr.right))) : pad;
+    let x = w - size - rightPad;
+    let y = h - size - pad;
 
     if (portrait) {
       // Sit right above the right-thumb ability grid, below the purse.
@@ -880,15 +880,15 @@
       const room = availBot - availTop;
       if (room < size) size = Math.max(64, Math.floor(room));
       y = Math.max(availTop, availBot - size);
-      x = w - size - pad;
+      x = w - size - rightPad;
     } else if (shortLand) {
       // Short landscape phones: tuck between purse bottom and bar top on right.
       const availTop = purseBottom + 8;
-      const availBot = (br && barRight > w - size - pad - 8 ? barTop : h) - 8;
+      const availBot = (br && barRight > w - size - rightPad - 8 ? barTop : h) - 8;
       const room = availBot - availTop;
       if (room < size) size = Math.max(60, Math.floor(room));
       y = Math.max(availTop, Math.min(availBot - size, availTop + 4));
-      x = w - size - pad;
+      x = w - size - rightPad;
     } else {
       // Desktop / tablet landscape: anchor bottom-right cleanly beside or above the bar.
       if (br && barRight > x - 12) {
