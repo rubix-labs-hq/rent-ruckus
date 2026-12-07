@@ -185,14 +185,16 @@
     postNative({ type: 'save', key: key, value: null });
   }
 
-  // The App Store build runs inside a native shell that mirrors saves and owns the
-  // Full Lease purchase. Without that shell (web, dpad) every hero and lease is open.
+  // The App Store and Google Play builds run inside a native shell that owns the
+  // Full Lease purchase (iOS also mirrors saves). Without that shell (web, dpad)
+  // every hero and lease is open.
   function postNative(msg) {
     const handlers = window.webkit && window.webkit.messageHandlers;
     if (!window.RRNative || !handlers || !handlers.rr) return;
     try { handlers.rr.postMessage(msg); } catch (e) { /* shell gone */ }
   }
   const nativeApp = !!(window.RRNative && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.rr);
+  const storeName = window.RRNative && window.RRNative.platform === 'android' ? 'Google Play' : 'the App Store';
   const PAID = { puff: true, intern: true, hike: true, final: true };
   const store = { owned: !nativeApp, price: null, busy: false, error: null, known: !nativeApp };
   function paidLocked(id) { return !!PAID[id] && !store.owned; }
@@ -679,7 +681,7 @@
     el.leaseprice.textContent = store.price || '';
     el.leasebuy.hidden = store.owned;
     el.leasebuy.disabled = store.busy || !store.price;
-    el.leasebuy.textContent = store.busy ? 'Signing…' : store.price ? 'Sign for ' + store.price : 'Waiting for the App Store…';
+    el.leasebuy.textContent = store.busy ? 'Signing…' : store.price ? 'Sign for ' + store.price : 'Waiting for ' + storeName + '…';
     el.leaserestore.hidden = store.owned;
     el.leaserestore.disabled = store.busy;
     el.leasestatus.textContent = store.owned ? 'The Full Lease is yours. Gutter Goblin and Overtime Intern are on the roster.'
