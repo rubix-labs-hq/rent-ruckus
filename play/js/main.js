@@ -228,11 +228,28 @@
 
   function updateMeta(change) { return metaStore.update(change); }
 
-  // Another tab saved its career: pick up its trophies and receipts on the menus.
+  // What the title card's hero and lease pickers show: the pick and what is unlocked.
+  function pickerKey() {
+    return selectedHero() + ':' + selectedTier() + ':' + Sim.HEROES.map(function (h) { return heroUnlocked(h) ? 1 : 0; }).join('')
+      + ':' + Sim.TIERS.map(function (t, i) { return tierUnlocked(i) ? 1 : 0; }).join('');
+  }
+
+  // Another tab saved its career: pick up its trophies and receipts on the menus. If it
+  // picked another hero or lease, or unlocked one, redraw the title card, so Drop starts
+  // the hero and lease the card shows. A receipt banked elsewhere leaves the card alone.
   window.addEventListener('storage', function (e) {
     if (e.key !== 'bonk-meta-v1') return;
+    const was = pickerKey();
     metaStore.refresh();
     menuCounts();
+    if (!run || run.mode !== 'title' || pickerKey() === was) return;
+    const a = document.activeElement;
+    const heroFocus = a && el.heroes.contains(a) ? a.dataset.hero : undefined;
+    const tierFocus = a && el.tiers.contains(a) ? Number(a.dataset.tier) : undefined;
+    run.hero = selectedHero();
+    run.tier = selectedTier();
+    buildHeroes(heroFocus);
+    buildTiers(tierFocus);
   });
 
   function tierUnlocked(i) {
