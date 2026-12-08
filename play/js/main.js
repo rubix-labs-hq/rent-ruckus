@@ -2097,7 +2097,8 @@
 
   window.addEventListener('keydown', function (e) {
     // An auto-repeat is the same press; it must not take over from a pad in use.
-    if (!e.repeat) setInput('keys');
+    // Android's system Back button dispatches a synthetic Escape; keep touch and pad controls up.
+    if (!e.repeat && !(e.code === 'Escape' && e.isTrusted === false)) setInput('keys');
     // A held Space or Enter must not press the button a menu focuses (see Sim.keyRepeat).
     const repeat = Sim.keyRepeat(e.code, e.repeat, !!(panel || MODAL[run.mode]));
     if (repeat !== 'press') {
@@ -2273,6 +2274,7 @@
   });
   canvas.addEventListener('pointerdown', function (e) {
     audio.resume();
+    if (!run || (run.mode !== 'play' && run.mode !== 'drop')) return;
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left, y = e.clientY - rect.top;
     const portrait = view.h > view.w;
