@@ -62,3 +62,10 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; min-widt
   header.top nav a[aria-current="page"] { border-color: Highlight; text-decoration: underline; }
   .skip-link:focus, .skip-link:focus-visible, a:focus-visible, .button:focus-visible { outline: 3px solid Highlight; }
 }
+
+.game-list { list-style: none; padding: 0; margin: 1rem 0 0; }
+.game-list li { padding: .75rem 0; border-top: 1px solid var(--muted); }
+.game-list h3, .game-list p { margin: 0; }
+.game-list p { color: var(--muted); }
+.game-links { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.game-links a { display: inline-flex; align-items: center; min-height: 44px; }
