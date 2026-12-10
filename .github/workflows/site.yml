@@ -1,0 +1,21 @@
+name: Website
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: rent-ruckus
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --prefix rent-ruckus/.github/site-tests
+      - name: Check landing page and playable route
+        run: |
+          python3 -m http.server 8400 --bind 127.0.0.1 &
+          npm test --prefix rent-ruckus/.github/site-tests
